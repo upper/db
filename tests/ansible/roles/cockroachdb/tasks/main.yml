@@ -1,7 +1,7 @@
 - name: "Set task facts"
   set_fact:
     container_name: "{{ container_name_prefix }}cockroachdb_{{ cockroachdb_version }}"
-    container_image: "{{ docker_public_registry }}cockroachdb/cockroach:{{ cockroachdb_version }}"
+    container_image: "docker.io/cockroachdb/cockroach:{{ cockroachdb_version }}"
     container_bind_port: "{{ 26257 if container_bind_port == '' else container_bind_port }}"
   tags:
     - up
