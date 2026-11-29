@@ -12,7 +12,7 @@ func TestTruncateTable(t *testing.T) {
 		Table: TableWithName("table_name"),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `TRUNCATE TABLE "table_name"`, s)
 }
 
@@ -22,7 +22,7 @@ func TestDropTable(t *testing.T) {
 		Table: TableWithName("table_name"),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `DROP TABLE "table_name"`, s)
 }
 
@@ -32,7 +32,7 @@ func TestDropDatabase(t *testing.T) {
 		Database: &Database{Name: "table_name"},
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `DROP DATABASE "table_name"`, s)
 }
 
@@ -42,7 +42,7 @@ func TestCount(t *testing.T) {
 		Table: TableWithName("table_name"),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT COUNT(1) AS _t FROM "table_name"`, s)
 }
 
@@ -52,7 +52,7 @@ func TestCountRelation(t *testing.T) {
 		Table: TableWithName("information_schema.tables"),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT COUNT(1) AS _t FROM "information_schema"."tables"`, s)
 }
 
@@ -65,7 +65,7 @@ func TestCountWhere(t *testing.T) {
 		),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT COUNT(1) AS _t FROM "table_name" WHERE ("a" = 7)`, s)
 }
 
@@ -75,7 +75,7 @@ func TestSelectStarFrom(t *testing.T) {
 		Table: TableWithName("table_name"),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT * FROM "table_name"`, s)
 }
 
@@ -85,7 +85,7 @@ func TestSelectStarFromAlias(t *testing.T) {
 		Table: TableWithName("table.name AS foo"),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT * FROM "table"."name" AS "foo"`, s)
 }
 
@@ -99,7 +99,7 @@ func TestSelectStarFromRawWhere(t *testing.T) {
 			),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT * FROM "table"."name" AS "foo" WHERE (foo.id = bar.foo_id)`, s)
 	}
 
@@ -113,7 +113,7 @@ func TestSelectStarFromRawWhere(t *testing.T) {
 			),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT * FROM "table"."name" AS "foo" WHERE (foo.id = bar.foo_id AND baz.id = exp.baz_id)`, s)
 	}
 }
@@ -124,7 +124,7 @@ func TestSelectStarFromMany(t *testing.T) {
 		Table: TableWithName("first.table AS foo, second.table as BAR, third.table aS baz"),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT * FROM "first"."table" AS "foo", "second"."table" AS "BAR", "third"."table" AS "baz"`, s)
 }
 
@@ -139,7 +139,7 @@ func TestSelectTableStarFromMany(t *testing.T) {
 		Table: TableWithName("first.table AS foo, second.table as BAR, third.table aS baz"),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT "foo"."name", "BAR".*, "baz"."last_name" FROM "first"."table" AS "foo", "second"."table" AS "BAR", "third"."table" AS "baz"`, s)
 }
 
@@ -152,7 +152,7 @@ func TestSelectArtistNameFrom(t *testing.T) {
 		),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT "artist"."name" FROM "artist"`, s)
 }
 
@@ -175,7 +175,7 @@ func TestSelectJoin(t *testing.T) {
 		}),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT "a"."name" FROM "artist" AS "a" JOIN "books" AS "b" ON ("b"."author_id" = "a"."id")`, s)
 }
 
@@ -195,7 +195,7 @@ func TestSelectJoinUsing(t *testing.T) {
 		}),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT "a"."name" FROM "artist" AS "a" JOIN "books" AS "b" USING ("artist_id", "country")`, s)
 }
 
@@ -209,7 +209,7 @@ func TestSelectUnfinishedJoin(t *testing.T) {
 		Joins: JoinConditions(&Join{}),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT "a"."name" FROM "artist" AS "a"`, s)
 }
 
@@ -222,7 +222,7 @@ func TestSelectNaturalJoin(t *testing.T) {
 		}),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT * FROM "artist" NATURAL JOIN "books"`, s)
 }
 
@@ -236,7 +236,7 @@ func TestSelectRawFrom(t *testing.T) {
 		),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT "artist"."name", CONCAT(artist.name, " ", artist.last_name) FROM "artist"`, s)
 }
 
@@ -251,7 +251,7 @@ func TestSelectFieldsFrom(t *testing.T) {
 		Table: TableWithName("table_name"),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name"`, s)
 }
 
@@ -268,7 +268,7 @@ func TestSelectFieldsFromWithLimitOffset(t *testing.T) {
 			Table: TableWithName("table_name"),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name" LIMIT 42`, s)
 	}
 
@@ -284,7 +284,7 @@ func TestSelectFieldsFromWithLimitOffset(t *testing.T) {
 			Table:  TableWithName("table_name"),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name" OFFSET 17`, s)
 	}
 
@@ -301,7 +301,7 @@ func TestSelectFieldsFromWithLimitOffset(t *testing.T) {
 			Table:  TableWithName("table_name"),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name" LIMIT 42 OFFSET 17`, s)
 	}
 }
@@ -321,7 +321,7 @@ func TestStatementGroupBy(t *testing.T) {
 			Table: TableWithName("table_name"),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name" GROUP BY "foo"`, s)
 	}
 
@@ -340,7 +340,7 @@ func TestStatementGroupBy(t *testing.T) {
 			Table: TableWithName("table_name"),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name" GROUP BY "foo", "bar"`, s)
 	}
 }
@@ -362,7 +362,7 @@ func TestSelectFieldsFromWithOrderBy(t *testing.T) {
 			Table: TableWithName("table_name"),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name" ORDER BY "foo"`, s)
 	}
 
@@ -382,7 +382,7 @@ func TestSelectFieldsFromWithOrderBy(t *testing.T) {
 			Table: TableWithName("table_name"),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name" ORDER BY "foo" ASC`, s)
 	}
 
@@ -402,7 +402,7 @@ func TestSelectFieldsFromWithOrderBy(t *testing.T) {
 			Table: TableWithName("table_name"),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name" ORDER BY "foo" DESC`, s)
 	}
 
@@ -424,7 +424,7 @@ func TestSelectFieldsFromWithOrderBy(t *testing.T) {
 			Table: TableWithName("table_name"),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name" ORDER BY "foo" DESC, "bar" ASC, "baz" DESC`, s)
 	}
 
@@ -445,7 +445,7 @@ func TestSelectFieldsFromWithOrderBy(t *testing.T) {
 			Table: TableWithName("table_name"),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name" ORDER BY FOO() DESC, BAR() ASC`, s)
 	}
 }
@@ -465,7 +465,7 @@ func TestSelectFieldsFromWhere(t *testing.T) {
 			),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name" WHERE ("baz" = '99')`, s)
 	}
 }
@@ -487,7 +487,7 @@ func TestSelectFieldsFromWhereLimitOffset(t *testing.T) {
 			Offset: 23,
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `SELECT "foo", "bar", "baz" FROM "table_name" WHERE ("baz" = '99') LIMIT 10 OFFSET 23`, s)
 	}
 }
@@ -501,7 +501,7 @@ func TestDelete(t *testing.T) {
 		),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `DELETE FROM "table_name" WHERE ("baz" = '99')`, s)
 }
 
@@ -518,7 +518,7 @@ func TestUpdate(t *testing.T) {
 			),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `UPDATE "table_name" SET "foo" = '76' WHERE ("baz" = '99')`, s)
 	}
 
@@ -535,7 +535,7 @@ func TestUpdate(t *testing.T) {
 			),
 		}
 
-		s := mustTrim(stmt.Compile(defaultTemplate))
+		s := mustTrim(t, &stmt)
 		assert.Equal(t, `UPDATE "table_name" SET "foo" = '76', "bar" = 88 WHERE ("baz" = '99')`, s)
 	}
 }
@@ -556,7 +556,7 @@ func TestInsert(t *testing.T) {
 		),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `INSERT INTO "table_name" ("foo", "bar", "baz") VALUES ('1', '2', 3)`, s)
 }
 
@@ -583,7 +583,7 @@ func TestInsertMultiple(t *testing.T) {
 		),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `INSERT INTO "table_name" ("foo", "bar", "baz") VALUES ('1', '2', 3), (4, 5, 6)`, s)
 }
 
@@ -606,14 +606,14 @@ func TestInsertReturning(t *testing.T) {
 		),
 	}
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, &stmt)
 	assert.Equal(t, `INSERT INTO "table_name" ("foo", "bar", "baz") VALUES ('1', '2', 3) RETURNING "id"`, s)
 }
 
 func TestRawSQLStatement(t *testing.T) {
 	stmt := RawSQL(`SELECT * FROM "foo" ORDER BY "bar"`)
 
-	s := mustTrim(stmt.Compile(defaultTemplate))
+	s := mustTrim(t, stmt)
 	assert.Equal(t, `SELECT * FROM "foo" ORDER BY "bar"`, s)
 }
 

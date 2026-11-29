@@ -15,7 +15,7 @@ func TestGroupBy(t *testing.T) {
 		&Column{Name: "role.id"},
 	)
 
-	s := mustTrim(columns.Compile(defaultTemplate))
+	s := mustTrim(t, columns)
 	assert.Equal(t, `GROUP BY "id", "customer", "service_id", "role"."name", "role"."id"`, s)
 }
 

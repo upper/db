@@ -25,7 +25,7 @@ func TestOnAndRawOrAnd(t *testing.T) {
 		),
 	)
 
-	s := mustTrim(on.Compile(defaultTemplate))
+	s := mustTrim(t, on)
 	assert.Equal(t, `ON (("id" > 8 AND "id" < 99) AND "name" = 'John' AND city_id = 728 AND ("last_name" = 'Smith' OR "last_name" = 'Reyes') AND ("age" > 18 AND "age" < 41))`, s)
 }
 
@@ -35,7 +35,7 @@ func TestUsing(t *testing.T) {
 		&Column{Name: "state"},
 	)
 
-	s := mustTrim(using.Compile(defaultTemplate))
+	s := mustTrim(t, using)
 	assert.Equal(t, `USING ("country", "state")`, s)
 }
 
@@ -58,7 +58,7 @@ func TestJoinOn(t *testing.T) {
 		},
 	)
 
-	s := mustTrim(join.Compile(defaultTemplate))
+	s := mustTrim(t, join)
 	assert.Equal(t, `JOIN "countries" AS "c" ON ("p"."country_id" = "a"."id" AND "p"."country_code" = "a"."code")`, s)
 }
 
@@ -80,7 +80,7 @@ func TestInnerJoinOn(t *testing.T) {
 		),
 	})
 
-	s := mustTrim(join.Compile(defaultTemplate))
+	s := mustTrim(t, join)
 	assert.Equal(t, `INNER JOIN "countries" AS "c" ON ("p"."country_id" = "a"."id" AND "p"."country_code" = "a"."code")`, s)
 }
 
@@ -91,7 +91,7 @@ func TestLeftJoinUsing(t *testing.T) {
 		Using: UsingColumns(ColumnWithName("name")),
 	})
 
-	s := mustTrim(join.Compile(defaultTemplate))
+	s := mustTrim(t, join)
 	assert.Equal(t, `LEFT JOIN "countries" USING ("name")`, s)
 }
 
@@ -100,7 +100,7 @@ func TestNaturalJoinOn(t *testing.T) {
 		Table: TableWithName("countries"),
 	})
 
-	s := mustTrim(join.Compile(defaultTemplate))
+	s := mustTrim(t, join)
 	assert.Equal(t, `NATURAL JOIN "countries"`, s)
 }
 
@@ -110,7 +110,7 @@ func TestNaturalInnerJoinOn(t *testing.T) {
 		Table: TableWithName("countries"),
 	})
 
-	s := mustTrim(join.Compile(defaultTemplate))
+	s := mustTrim(t, join)
 	assert.Equal(t, `NATURAL INNER JOIN "countries"`, s)
 }
 
@@ -120,7 +120,7 @@ func TestCrossJoin(t *testing.T) {
 		Table: TableWithName("countries"),
 	})
 
-	s := mustTrim(join.Compile(defaultTemplate))
+	s := mustTrim(t, join)
 	assert.Equal(t, `CROSS JOIN "countries"`, s)
 }
 
@@ -132,7 +132,7 @@ func TestMultipleJoins(t *testing.T) {
 		Table: TableWithName("cities"),
 	})
 
-	s := mustTrim(join.Compile(defaultTemplate))
+	s := mustTrim(t, join)
 	assert.Equal(t, `NATURAL LEFT JOIN "countries" NATURAL JOIN "cities"`, s)
 }
 

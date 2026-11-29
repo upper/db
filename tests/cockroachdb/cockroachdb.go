@@ -182,8 +182,8 @@ func (s *AdapterTests) SkipTest_Issue469_BadConnection() {
 
 		// This query should succeed.
 		_, err = sess.Collection("artist").Find().Count()
-		if err != nil {
-			panic(err.Error())
+		if !s.NoError(err) {
+			return err
 		}
 
 		// Remain inactive for 2 seconds.
@@ -606,7 +606,7 @@ func (s *AdapterTests) TestOptionTypes() {
 	s.NoError(err)
 
 	if pk, ok := record.ID().(int64); !ok || pk == 0 {
-		s.T().Errorf("Expecting an ID.")
+		s.Fail("Expecting an ID.")
 	}
 
 	var item1Chk optionType
@@ -627,7 +627,7 @@ func (s *AdapterTests) TestOptionTypes() {
 	s.NoError(err)
 
 	if pk, ok := record.ID().(int64); !ok || pk == 0 {
-		s.T().Errorf("Expecting an ID.")
+		s.Fail("Expecting an ID.")
 	}
 
 	var item1bChk optionType
@@ -646,7 +646,7 @@ func (s *AdapterTests) TestOptionTypes() {
 	s.NoError(err)
 
 	if pk, ok := record.ID().(int64); !ok || pk == 0 {
-		s.T().Errorf("Expecting an ID.")
+		s.Fail("Expecting an ID.")
 	}
 
 	var item1cChk optionType
@@ -672,7 +672,7 @@ func (s *AdapterTests) TestOptionTypes() {
 	s.NoError(err)
 
 	if pk, ok := record.ID().(int64); !ok || pk == 0 {
-		s.T().Errorf("Expecting an ID.")
+		s.Fail("Expecting an ID.")
 	}
 
 	var item2Chk optionType2
@@ -720,7 +720,7 @@ func (s *AdapterTests) TestOptionTypes() {
 	s.NoError(err)
 
 	if pk, ok := record.ID().(int64); !ok || pk == 0 {
-		s.T().Errorf("Expecting an ID.")
+		s.Fail("Expecting an ID.")
 	}
 
 	var item3Chk optionType2
@@ -765,7 +765,7 @@ func (s *AdapterTests) TestOptionTypeJsonbStruct() {
 	s.NoError(err)
 
 	if pk, ok := record.ID().(int64); !ok || pk == 0 {
-		s.T().Errorf("Expecting an ID.")
+		s.Fail("Expecting an ID.")
 	}
 
 	var item1Chk OptionType
@@ -794,6 +794,7 @@ func (s *AdapterTests) SkipTestSchemaCollection() {
 }
 
 func (s *AdapterTests) Test_Issue340_MaxOpenConns() {
+	t := s.T()
 	sess := s.Session()
 
 	sess.SetMaxOpenConns(5)
@@ -806,7 +807,7 @@ func (s *AdapterTests) Test_Issue340_MaxOpenConns() {
 
 			_, err := sess.SQL().Exec(fmt.Sprintf(`SELECT pg_sleep(1.%d)`, i))
 			if err != nil {
-				s.T().Errorf("%v", err)
+				assert.NoError(t, err)
 			}
 		}(i)
 	}
@@ -1022,7 +1023,7 @@ func (s *AdapterTests) Test_Issue391_BinaryMode() {
 
 	sess, err := cockroachdb.Open(settingsWithBinaryMode)
 	if err != nil {
-		s.T().Errorf("%v", err)
+		s.NoError(err)
 	}
 	defer sess.Close()
 
@@ -1084,7 +1085,7 @@ func (s *AdapterTests) TestStringAndInt64Array() {
 		s.NoError(err)
 
 		if pk, ok := record.ID().(int64); !ok || pk == 0 {
-			s.T().Errorf("Expecting an ID.")
+			s.Fail("Expecting an ID.")
 		}
 
 		var itemCheck arrayType

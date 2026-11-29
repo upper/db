@@ -158,8 +158,8 @@ func (s *AdapterTests) TestIssue469_BadConnection() {
 
 		// This query should succeed.
 		_, err = sess.Collection("artist").Find().Count()
-		if err != nil {
-			panic(err.Error())
+		if !s.NoError(err) {
+			return err
 		}
 
 		// Remain inactive for 2 seconds.

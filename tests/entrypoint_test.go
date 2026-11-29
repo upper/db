@@ -6,11 +6,12 @@ import (
 	"os/exec"
 	"testing"
 
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
 type testHelperConfig struct {
-	initFn func() (Helper, string, int)
+	initFn func(t *testing.T) (Helper, string, int)
 
 	withoutGeneric bool
 	withoutRecord  bool
@@ -30,10 +31,7 @@ func serverUp(t *testing.T, name string, host string, port int) {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
-	err := cmd.Run()
-	if err != nil {
-		t.Fatalf("could not start server: %v", err)
-	}
+	require.NoError(t, cmd.Run(), "could not start server")
 }
 
 func serverDown(t *testing.T, name string) {
@@ -46,10 +44,7 @@ func serverDown(t *testing.T, name string) {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
-	err := cmd.Run()
-	if err != nil {
-		t.Fatalf("could not stop server: %v", err)
-	}
+	require.NoError(t, cmd.Run(), "could not stop server")
 }
 
 func Test(t *testing.T) {
@@ -103,7 +98,7 @@ func Test(t *testing.T) {
 
 	for name, cfg := range testCfgs {
 		t.Run(name, func(t *testing.T) {
-			helper, bindAddr, bindPort := cfg.initFn()
+			helper, bindAddr, bindPort := cfg.initFn(t)
 
 			serverUp(t, name, bindAddr, bindPort)
 			defer serverDown(t, name)

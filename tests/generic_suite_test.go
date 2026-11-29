@@ -266,7 +266,7 @@ func (s *GenericTestSuite) TestFibonacci() {
 		case 6:
 			s.Equal(fib(item.Input), item.Output)
 		default:
-			s.T().Errorf(`unexpected item: %#v.`, item)
+			s.Failf("unexpected test result", `unexpected item: %#v.`, item)
 		}
 	}
 	s.Require().NoError(res.Err())
@@ -297,7 +297,7 @@ func (s *GenericTestSuite) TestFibonacci() {
 		case 6:
 			s.Equal(fib(item2.Input), item2.Output)
 		default:
-			s.T().Errorf(`unexpected item: %#v.`, item2)
+			s.Failf("unexpected test result", `unexpected item: %#v.`, item2)
 		}
 	}
 	err = resWithLimit.Err()
@@ -388,7 +388,7 @@ func (s *GenericTestSuite) TestFibonacci() {
 		case 9:
 			s.Equal(fib(item.Input), item.Output)
 		default:
-			s.T().Errorf(`Unexpected item: %v`, item)
+			s.Failf("unexpected test result", `Unexpected item: %v`, item)
 		}
 	}
 
