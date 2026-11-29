@@ -1,3 +1,5 @@
+//go:build integration
+
 package cockroachdb_test
 
 import (
@@ -6,7 +8,6 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"math/rand"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,9 +16,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/suite"
 	db "github.com/upper/db/v4"
 	"github.com/upper/db/v4/adapter/cockroachdb"
+	"github.com/upper/db/v4/internal/testsuite"
 )
 
 type customJSONBObjectArray []customJSONB
@@ -127,11 +128,7 @@ func (i64a *int64CompatArray) Scan(src interface{}) error {
 type AdapterTests struct {
 	*Helper
 
-	suite.Suite
-}
-
-func (s *AdapterTests) SetupSuite() {
-	s.Helper = &Helper{}
+	testsuite.Suite
 }
 
 func (s *AdapterTests) SkipTest_Issue469_BadConnection() {
@@ -1016,7 +1013,7 @@ func (s *AdapterTests) Test_Issue391_BinaryMode() {
 		Host:     s.Helper.connURL.Host,
 		Options: map[string]string{
 			"sslmode":           "disable",
-			"timezone":          os.Getenv("DB_TIMEZONE"),
+			"timezone":          testsuite.TimeZone,
 			"binary_parameters": "yes",
 		},
 	}
@@ -1330,8 +1327,4 @@ func (s *AdapterTests) TestNonTrivialSubqueries() {
 			s.NotNil(res)
 		}
 	*/
-}
-
-func TestAdapter(t *testing.T) {
-	suite.Run(t, &AdapterTests{})
 }

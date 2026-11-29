@@ -1,0 +1,14 @@
+- name: Verify the created container's ownership and assigned endpoint
+  assert:
+    that:
+      - test_container.container.Config.Labels['upper.db.test-run'] == container_name_prefix
+      - test_container.container.Id | length > 0
+      - test_container.container.NetworkSettings.Ports[(container_service_port | string) + '/tcp'] | length > 0
+- name: Read Docker's atomically assigned port
+  set_fact:
+    container_bind_port: "{{ test_container.container.NetworkSettings.Ports[(container_service_port | string) + '/tcp'][0].HostPort }}"
+- name: Retain the immutable resource identity before health checks
+  copy:
+    dest: "{{ test_resource_file }}"
+    mode: '0600'
+    content: "{{ {'id': test_container.container.Id, 'run': container_name_prefix, 'port': container_bind_port} | to_json }}"

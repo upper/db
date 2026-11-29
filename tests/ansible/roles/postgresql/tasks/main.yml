@@ -1,34 +1,30 @@
 - name: "Set task facts"
   set_fact:
-    container_name: "{{ container_name_prefix }}postgres_{{ postgresql_version }}"
+    container_name: "{{ test_container_name }}"
     container_image: "{{ docker_public_registry }}postgres:{{ postgresql_version }}"
-    container_bind_port: "{{ 5432 if container_bind_port == '' else container_bind_port }}"
+    container_service_port: 5432
   tags:
     - up
     - down
-- name: Escape container name
-  set_fact:
-    container_name: "{{ container_name | regex_replace('[^a-zA-Z0-9]', '_') }}"
+- name: Verify ownership and remove only this run's resource on teardown
+  import_tasks: "{{ playbook_dir }}/tasks/ownership.yml"
   tags:
     - up
     - down
-- name: "Force-stop PostgreSQL {{ postgresql_version }}"
-  docker_container:
-    name: "{{ container_name }}"
-    state: absent
+- name: Create and start only a new run-owned container
+  import_tasks: "{{ playbook_dir }}/tasks/create.yml"
+  vars:
+    container_env_args:
+      - --env
+      - "POSTGRES_USER={{ db_username }}"
+      - --env
+      - "POSTGRES_PASSWORD={{ db_password }}"
+      - --env
+      - "POSTGRES_DB={{ db_name }}"
   tags:
-    - down
-- name: "Run PostgreSQL {{ postgresql_version }}"
-  docker_container:
-    name: "{{ container_name }}"
-    image: "{{ container_image }}"
-    state: started
-    ports:
-      - "{{ container_bind_ip }}:{{ container_bind_port }}:5432"
-    env:
-      POSTGRES_USER: "{{ db_username }}"
-      POSTGRES_PASSWORD: "{{ db_password }}"
-      POSTGRES_DB: "{{ db_name }}"
+    - up
+- name: Read and retain the owned endpoint before health checks
+  import_tasks: "{{ playbook_dir }}/tasks/endpoint.yml"
   tags:
     - up
 - name: "PostgreSQL health check"

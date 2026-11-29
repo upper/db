@@ -1,15 +1,20 @@
 - hosts: "postgresql-*"
+  gather_facts: false
   roles:
     - role: postgresql
 - hosts: "mysql-*"
+  gather_facts: false
   roles:
     - role: mysql
 - hosts: "cockroachdb-*"
+  gather_facts: false
   roles:
     - role: cockroachdb
 - hosts: "mssql-*"
+  gather_facts: false
   roles:
     - role: mssql
 - hosts: "mongodb-*"
+  gather_facts: false
   roles:
     - role: mongodb

@@ -1,36 +1,31 @@
 - name: "Set task facts"
   set_fact:
-    container_name: "{{ container_name_prefix }}mongo_{{ mongodb_version }}"
+    container_name: "{{ test_container_name }}"
     container_image: "{{ docker_public_registry }}mongo:{{ mongodb_version }}"
-    container_bind_port: "{{ 27017 if container_bind_port == '' else container_bind_port }}"
+    container_service_port: 27017
     db_name: "admin"
   tags:
     - up
     - down
-- name: Escape container name
-  set_fact:
-    container_name: "{{ container_name | regex_replace('[^a-zA-Z0-9]', '_') }}"
+- name: Verify ownership and remove only this run's resource on teardown
+  import_tasks: "{{ playbook_dir }}/tasks/ownership.yml"
   tags:
     - up
     - down
-- name: "Force-stop MongoDB {{ mongodb_version }}"
-  docker_container:
-    name: "{{ container_name }}"
-    state: absent
+- name: Create and start only a new run-owned container
+  import_tasks: "{{ playbook_dir }}/tasks/create.yml"
+  vars:
+    container_env_args:
+      - --env
+      - "MONGO_INITDB_ROOT_USERNAME={{ db_username }}"
+      - --env
+      - "MONGO_INITDB_ROOT_PASSWORD={{ db_password }}"
+      - --env
+      - "MONGO_INITDB_DATABASE={{ db_name }}"
   tags:
     - up
-    - down
-- name: "Run MongoDB {{ mongodb_version }}"
-  docker_container:
-    name: "{{ container_name }}"
-    image: "{{ container_image }}"
-    state: started
-    ports:
-      - "{{ container_bind_ip }}:{{ container_bind_port }}:27017"
-    env:
-      MONGO_INITDB_ROOT_USERNAME: "{{ db_username }}"
-      MONGO_INITDB_ROOT_PASSWORD: "{{ db_password }}"
-      MONGO_INITDB_DATABASE: "{{ db_name }}"
+- name: Read and retain the owned endpoint before health checks
+  import_tasks: "{{ playbook_dir }}/tasks/endpoint.yml"
   tags:
     - up
 - name: "MongoDB health check"

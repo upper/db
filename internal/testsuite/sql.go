@@ -1,4 +1,4 @@
-package db_test
+package testsuite
 
 import (
 	"context"
@@ -14,7 +14,6 @@ import (
 	detectrace "github.com/ipfs/go-detect-race"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/suite"
 	db "github.com/upper/db/v4"
 )
 
@@ -56,19 +55,11 @@ func (f *customType) UnmarshalDB(in interface{}) error {
 }
 
 type SQLTestSuite struct {
-	suite.Suite
-
-	Helper
-}
-
-func (s *SQLTestSuite) AfterTest(suiteName, testName string) {
-	err := s.TearDown()
-	s.Require().NoError(err)
+	Suite
 }
 
 func (s *SQLTestSuite) BeforeTest(suiteName, testName string) {
-	err := s.SetUp()
-	s.Require().NoError(err)
+	s.Suite.BeforeTest(suiteName, testName)
 
 	sess := s.Session()
 

@@ -1,11 +1,14 @@
-package cockroachdb_test
+//go:build integration
+
+package postgresql_test
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
 	db "github.com/upper/db/v4"
-	"github.com/upper/db/v4/adapter/cockroachdb"
+	"github.com/upper/db/v4/adapter/postgresql"
 	"github.com/upper/db/v4/internal/sqladapter"
 )
 
@@ -14,7 +17,7 @@ const preparedStatementsKey = "pg_prepared_statements_count"
 type Helper struct {
 	sess db.Session
 
-	connURL cockroachdb.ConnectionURL
+	connURL postgresql.ConnectionURL
 }
 
 func cleanUp(sess db.Session) error {
@@ -29,8 +32,8 @@ func cleanUp(sess db.Session) error {
 		return err
 	}
 
-	if stats[preparedStatementsKey] > 1 {
-		return fmt.Errorf(`Expecting %q to be less or equal to 1, got %d`, preparedStatementsKey, stats[preparedStatementsKey])
+	if stats[preparedStatementsKey] != 0 {
+		return fmt.Errorf(`Expecting %q to be 0, got %d`, preparedStatementsKey, stats[preparedStatementsKey])
 	}
 
 	return nil
@@ -38,13 +41,13 @@ func cleanUp(sess db.Session) error {
 
 func getStats(sess db.Session) (map[string]int, error) {
 	stats := make(map[string]int)
-	var value int
 
 	row := sess.Driver().(*sql.DB).QueryRow(`SELECT count(1) AS value FROM pg_prepared_statements`)
+
+	var value int
 	err := row.Scan(&value)
 	if err != nil {
-		// Will work only with CockroachDB 20+
-		value = -1
+		return nil, fmt.Errorf("Error getting prepared statements count: %w", err)
 	}
 
 	stats[preparedStatementsKey] = value
@@ -57,66 +60,42 @@ func (h *Helper) Session() db.Session {
 }
 
 func (h *Helper) Adapter() string {
-	return cockroachdb.Adapter
-}
-
-func (h *Helper) TearDown() error {
-	if err := cleanUp(h.sess); err != nil {
-		return err
-	}
-
-	return h.sess.Close()
+	return postgresql.Adapter
 }
 
 func (h *Helper) SetUp() error {
 	var err error
 
-	h.sess, err = cockroachdb.Open(h.connURL)
+	h.sess, err = postgresql.Open(h.connURL)
 	if err != nil {
-		return fmt.Errorf("cockroachdb.Open: %v", err)
+		return fmt.Errorf("Error opening database: %w", err)
 	}
 
-	batches := [][]string{
-		[]string{
-			`DROP TABLE IF EXISTS artist`,
-			`DROP TABLE IF EXISTS publication`,
-			`DROP TABLE IF EXISTS review`,
-			`DROP TABLE IF EXISTS data_types`,
-			`DROP TABLE IF EXISTS stats_test`,
-			`DROP TABLE IF EXISTS composite_keys`,
-			`DROP TABLE IF EXISTS option_types`,
-			`DROP TABLE IF EXISTS pg_types`,
-			`DROP TABLE IF EXISTS issue_370`,
-			`DROP TABLE IF EXISTS varchar_primary_key`,
-			`DROP TABLE IF EXISTS "birthdays"`,
-			`DROP TABLE IF EXISTS "fibonacci"`,
-			`DROP TABLE IF EXISTS "is_even"`,
-			`DROP TABLE IF EXISTS "CaSe_TesT"`,
-			`DROP TABLE IF EXISTS accounts`,
-			`DROP TABLE IF EXISTS users`,
-			`DROP TABLE IF EXISTS logs`,
-			//`DROP TABLE IF EXISTS test_schema.test`,
-			//`DROP SCHEMA IF EXISTS test_schema`,
-			//`DROP TABLE IF EXISTS issue_370_2`,
-		},
-		[]string{
-			`CREATE TABLE IF NOT EXISTS artist (
+	batch := []string{
+		`DROP TABLE IF EXISTS artist`,
+		`CREATE TABLE artist (
 			id serial primary key,
 			name varchar(60)
 		)`,
-			`CREATE TABLE IF NOT EXISTS publication (
+
+		`DROP TABLE IF EXISTS publication`,
+		`CREATE TABLE publication (
 			id serial primary key,
 			title varchar(80),
 			author_id integer
 		)`,
-			`CREATE TABLE IF NOT EXISTS review (
+
+		`DROP TABLE IF EXISTS review`,
+		`CREATE TABLE review (
 			id serial primary key,
 			publication_id integer,
 			name varchar(80),
 			comments text,
 			created timestamp without time zone
 		)`,
-			`CREATE TABLE IF NOT EXISTS data_types (
+
+		`DROP TABLE IF EXISTS data_types`,
+		`CREATE TABLE data_types (
 			id serial primary key,
 			_uint integer,
 			_uint8 integer,
@@ -139,26 +118,38 @@ func (h *Helper) SetUp() error {
 			_defaultdate timestamp without time zone DEFAULT now(),
 			_time bigint
 		)`,
-			`CREATE TABLE IF NOT EXISTS stats_test (
+
+		`DROP TABLE IF EXISTS stats_test`,
+		`CREATE TABLE stats_test (
 			id serial primary key,
 			numeric integer,
 			value integer
 		)`,
-			`CREATE TABLE IF NOT EXISTS composite_keys (
+
+		`DROP TABLE IF EXISTS composite_keys`,
+		`CREATE TABLE composite_keys (
 			code varchar(255) default '',
 			user_id varchar(255) default '',
 			some_val varchar(255) default '',
 			primary key (code, user_id)
 		)`,
-			`CREATE TABLE IF NOT EXISTS option_types (
+
+		`DROP TABLE IF EXISTS option_types`,
+		`CREATE TABLE option_types (
 			id serial primary key,
 			name varchar(255) default '',
 			tags varchar(64)[],
 			settings jsonb
 		)`,
-			//`CREATE SCHEMA test_schema`,
-			//`CREATE TABLE IF NOT EXISTS test_schema.test (id integer)`,
-			`CREATE TABLE IF NOT EXISTS pg_types (id serial primary key
+
+		`DROP TABLE IF EXISTS test_schema.test`,
+		`DROP SCHEMA IF EXISTS test_schema`,
+
+		`CREATE SCHEMA test_schema`,
+		`CREATE TABLE test_schema.test (id integer)`,
+
+		`DROP TABLE IF EXISTS pg_types`,
+		`CREATE TABLE pg_types (id serial primary key
 			, uint8_value smallint
 			, uint8_value_array bytea
 
@@ -168,6 +159,8 @@ func (h *Helper) SetUp() error {
 			, integer_array integer[]
 			, string_array text[]
 			, jsonb_map jsonb
+			, raw_jsonb_map jsonb
+			, raw_jsonb_text jsonb
 
 			, integer_array_ptr integer[]
 			, string_array_ptr text[]
@@ -211,81 +204,111 @@ func (h *Helper) SetUp() error {
 			, decimal_value_ptr decimal
 
 			, uuid_value_string UUID
-
+			, ip_addr_ptr inet null
 		)`,
-			`CREATE TABLE IF NOT EXISTS issue_370 (
+
+		`DROP TABLE IF EXISTS issue_370`,
+		`CREATE TABLE issue_370 (
 			id UUID PRIMARY KEY,
 			name VARCHAR(25)
 		)`,
-			/*
-				`CREATE TABLE IF NOT EXISTS issue_370_2 (
-						id INTEGER[3] PRIMARY KEY,
-						name VARCHAR(25)
-					)`,
-			*/
-			`CREATE TABLE IF NOT EXISTS varchar_primary_key (
+
+		`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`,
+
+		`DROP TABLE IF EXISTS issue_602_organizations`,
+		`CREATE TABLE issue_602_organizations (
+			name character varying(256) NOT NULL,
+			created_at timestamp without time zone DEFAULT now() NOT NULL,
+			updated_at timestamp without time zone DEFAULT now() NOT NULL,
+			id uuid DEFAULT public.uuid_generate_v4() NOT NULL
+		)`,
+
+		`ALTER TABLE ONLY issue_602_organizations ADD CONSTRAINT issue_602_organizations_pkey PRIMARY KEY (id)`,
+
+		`DROP TABLE IF EXISTS issue_370_2`,
+		`CREATE TABLE issue_370_2 (
+			id INTEGER[3] PRIMARY KEY,
+			name VARCHAR(25)
+		)`,
+
+		`DROP TABLE IF EXISTS varchar_primary_key`,
+		`CREATE TABLE varchar_primary_key (
 			address VARCHAR(42) PRIMARY KEY NOT NULL,
 			name VARCHAR(25)
 		)`,
-			`CREATE TABLE IF NOT EXISTS "birthdays" (
+
+		`DROP TABLE IF EXISTS "birthdays"`,
+		`CREATE TABLE "birthdays" (
 			"id" serial primary key,
 			"name" CHARACTER VARYING(50),
 			"born" TIMESTAMP WITH TIME ZONE,
 			"born_ut" INT
 		)`,
-			`CREATE TABLE IF NOT EXISTS "fibonacci" (
+
+		`DROP TABLE IF EXISTS "fibonacci"`,
+		`CREATE TABLE "fibonacci" (
 			"id" serial primary key,
 			"input" NUMERIC,
 			"output" NUMERIC
 		)`,
-			`CREATE TABLE IF NOT EXISTS "is_even" (
+
+		`DROP TABLE IF EXISTS "is_even"`,
+		`CREATE TABLE "is_even" (
 			"input" NUMERIC,
 			"is_even" BOOL
 		)`,
-			`CREATE TABLE IF NOT EXISTS "CaSe_TesT" (
+
+		`DROP TABLE IF EXISTS "CaSe_TesT"`,
+		`CREATE TABLE "CaSe_TesT" (
 			"id" SERIAL PRIMARY KEY,
 			"case_test" VARCHAR(60)
 		)`,
-			`CREATE TABLE IF NOT EXISTS accounts (
+
+		`DROP TABLE IF EXISTS accounts`,
+		`CREATE TABLE accounts (
 			id serial primary key,
 			name varchar(255),
 			disabled boolean,
 			created_at timestamp with time zone
 		)`,
-			`CREATE TABLE IF NOT EXISTS users (
+
+		`DROP TABLE IF EXISTS users`,
+		`CREATE TABLE users (
 			id serial primary key,
 			account_id integer,
 			username varchar(255) UNIQUE
 		)`,
-			`CREATE TABLE IF NOT EXISTS logs (
+
+		`DROP TABLE IF EXISTS logs`,
+		`CREATE TABLE logs (
 			id serial primary key,
 			message VARCHAR
 		)`,
-		},
 	}
 
-	for _, batch := range batches {
-		driver := h.sess.Driver().(*sql.DB)
-		tx, err := driver.Begin()
-		if err != nil {
+	driver := h.sess.Driver().(*sql.DB)
+	tx, err := driver.Begin()
+	if err != nil {
+		return err
+	}
+	for _, query := range batch {
+		if _, err := tx.Exec(query); err != nil {
+			_ = tx.Rollback()
 			return err
 		}
-
-		for _, query := range batch {
-			if _, err := tx.Exec(query); err != nil {
-				return err
-			}
-		}
-
-		if err := tx.Commit(); err != nil {
-			return err
-		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
 	}
 
 	return nil
 }
 
-func NewHelper(connURL cockroachdb.ConnectionURL) *Helper {
+func (h *Helper) TearDown() error {
+	return errors.Join(cleanUp(h.sess), h.sess.Close())
+}
+
+func NewHelper(connURL postgresql.ConnectionURL) *Helper {
 	return &Helper{
 		connURL: connURL,
 	}

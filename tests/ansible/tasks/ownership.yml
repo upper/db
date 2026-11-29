@@ -1,0 +1,35 @@
+# The private receipt survives partial startup failures. Cleanup uses the
+# recorded immutable ID, never a replacement object at the original name.
+- name: Read this run's resource receipt
+  set_fact:
+    run_receipt: "{{ lookup('file', test_resource_file, errors='ignore') | default('{}', true) | from_json }}"
+- name: Verify the retained receipt belongs to this run
+  assert:
+    that:
+      - run_receipt.id is not defined or run_receipt.run == container_name_prefix
+- name: Inspect the exact cleanup resource or proposed startup name
+  docker_container_info:
+    name: "{{ run_receipt.id if ('down' in ansible_run_tags and run_receipt.id is defined) else container_name }}"
+  register: run_resource
+- name: Verify run ownership before any mutation
+  assert:
+    that:
+      - not run_resource.exists or (run_resource.container.Config.Labels | default({}, true)).get('upper.db.test-run', '') == container_name_prefix
+      - "'down' in ansible_run_tags or not run_resource.exists"
+    fail_msg: Refusing to adopt or remove a container without verified run ownership
+- name: Remove only the inspected immutable resource
+  docker_container:
+    name: "{{ run_resource.container.Id }}"
+    state: absent
+    keep_volumes: false
+  when: "'down' in ansible_run_tags and run_resource.exists"
+- name: Verify the removed immutable resource is absent
+  docker_container_info:
+    name: "{{ run_resource.container.Id }}"
+  register: removed_resource
+  when: "'down' in ansible_run_tags and run_resource.exists"
+- name: Confirm owned resource removal
+  assert:
+    that:
+      - not removed_resource.exists
+  when: "'down' in ansible_run_tags and run_resource.exists"
