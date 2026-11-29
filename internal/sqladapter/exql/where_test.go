@@ -68,7 +68,7 @@ func TestWhereAndRawOrAnd(t *testing.T) {
 
 		assert.Equal(t,
 			`WHERE (("id" > '2' AND "id" < 77 AND "id" < '1') AND "name" = 'John' AND city_id = 728 AND ("last_name" = 'Smith' OR "last_name" = 'Reyes') AND ("age" > 18 AND "age" < 41))`,
-			mustTrim(where.Compile(defaultTemplate)),
+			mustTrim(t, where),
 		)
 	}
 
@@ -94,7 +94,7 @@ func TestWhereAndRawOrAnd(t *testing.T) {
 
 		assert.Equal(t,
 			`WHERE (("id" > 8 AND "id" > 8 AND "id" < 99 AND "id" < '1') AND "name" = 'John' AND city_id = 728 AND ("last_name" = 'Smith' OR "last_name" = 'Reyes') AND ("age" > 18 AND "age" < 41))`,
-			mustTrim(where.Compile(defaultTemplate)),
+			mustTrim(t, where),
 		)
 	}
 }

@@ -13,6 +13,7 @@ import (
 
 	detectrace "github.com/ipfs/go-detect-race"
 	"github.com/sirupsen/logrus"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 	db "github.com/upper/db/v4"
 )
@@ -84,6 +85,7 @@ func (s *SQLTestSuite) BeforeTest(suiteName, testName string) {
 }
 
 func (s *SQLTestSuite) TestPreparedStatementsCache() {
+	t := s.T()
 	sess := s.Session()
 
 	sess.SetPreparedStatementCache(true)
@@ -115,7 +117,7 @@ func (s *SQLTestSuite) TestPreparedStatementsCache() {
 
 			var count map[string]uint64
 			err := res.One(&count)
-			s.Require().NoError(err)
+			assert.NoError(t, err)
 		}(i)
 	}
 	wg.Wait()
@@ -137,7 +139,7 @@ func (s *SQLTestSuite) TestPreparedStatementsCache() {
 			_, err := sess.Collection("artist").Insert(artistType{
 				Name: fmt.Sprintf("artist-%d", i),
 			})
-			s.Require().NoError(err)
+			assert.NoError(t, err)
 		}(i)
 	}
 	wg.Wait()
@@ -152,7 +154,7 @@ func (s *SQLTestSuite) TestPreparedStatementsCache() {
 				Name: fmt.Sprintf("artist-%d", i),
 			}
 			err := sess.Collection("artist").InsertReturning(&artist)
-			s.Require().NoError(err)
+			assert.NoError(t, err)
 		}(i)
 	}
 	wg.Wait()
@@ -386,7 +388,7 @@ func (s *SQLTestSuite) TestInsertIntoArtistsTable() {
 	s.NotNil(record)
 
 	if pk, ok := record.ID().(int64); !ok || pk == 0 {
-		s.T().Errorf("Expecting an ID.")
+		s.Fail("Expecting an ID.")
 	}
 
 	// Attempt to append a struct.
@@ -401,7 +403,7 @@ func (s *SQLTestSuite) TestInsertIntoArtistsTable() {
 	s.NotNil(record)
 
 	if pk, ok := record.ID().(int64); !ok || pk == 0 {
-		s.T().Errorf("Expecting an ID.")
+		s.Fail("Expecting an ID.")
 	}
 
 	// Attempt to append a tagged struct.
@@ -416,7 +418,7 @@ func (s *SQLTestSuite) TestInsertIntoArtistsTable() {
 	s.NotNil(record)
 
 	if pk, ok := record.ID().(int64); !ok || pk == 0 {
-		s.T().Errorf("Expecting an ID.")
+		s.Fail("Expecting an ID.")
 	}
 
 	itemStruct3 := artistType{
@@ -558,7 +560,7 @@ func (s *SQLTestSuite) TestGetResultsOneByOne() {
 
 	for _, singleRowMap := range allRowsMap {
 		if fmt.Sprintf("%d", singleRowMap["id"]) == "0" {
-			s.T().Errorf("Expecting a not null ID.")
+			s.Fail("Expecting a not null ID.")
 		}
 	}
 
@@ -571,7 +573,7 @@ func (s *SQLTestSuite) TestGetResultsOneByOne() {
 	res = artist.Find()
 
 	if err = res.All(&allRowsStruct); err != nil {
-		s.T().Errorf("%v", err)
+		s.NoError(err)
 	}
 
 	s.Equal(4, len(allRowsStruct))
@@ -730,7 +732,7 @@ func (s *SQLTestSuite) TestUpdate() {
 
 		// Updating using raw
 		if err = res.Update(map[string]interface{}{"name": db.Raw("LOWER(name)")}); err != nil {
-			s.T().Errorf("%v", err)
+			s.NoError(err)
 		}
 
 		// Pulling it again.
@@ -744,7 +746,7 @@ func (s *SQLTestSuite) TestUpdate() {
 		if err = res.Update(struct {
 			Name *db.RawExpr `db:"name"`
 		}{db.Raw(`UPPER(name)`)}); err != nil {
-			s.T().Errorf("%v", err)
+			s.NoError(err)
 		}
 
 		// Pulling it again.
@@ -758,7 +760,7 @@ func (s *SQLTestSuite) TestUpdate() {
 		if err = res.Update(struct {
 			Name *db.FuncExpr `db:"name"`
 		}{db.Func("LOWER", db.Raw("name"))}); err != nil {
-			s.T().Errorf("%v", err)
+			s.NoError(err)
 		}
 
 		// Pulling it again.
@@ -1471,7 +1473,7 @@ func (s *SQLTestSuite) TestPaginator() {
 		var items []artistType
 		err := current.All(&items)
 		if err != nil {
-			s.T().Errorf("%v", err)
+			s.NoError(err)
 		}
 		s.Require().NoError(err)
 		if len(items) < 1 {
@@ -1490,7 +1492,7 @@ func (s *SQLTestSuite) TestPaginator() {
 			var items []artistType
 			err := current.All(&items)
 			if err != nil {
-				s.T().Errorf("%v", err)
+				s.NoError(err)
 			}
 			if len(items) < 1 {
 				s.Equal(int(totalPages), i)
@@ -1800,12 +1802,13 @@ func (s *SQLTestSuite) TestExhaustConnectionPool() {
 		return
 	}
 
+	t := s.T()
 	sess := s.Session()
 	errRolledBack := errors.New("rolled back")
 
 	var wg sync.WaitGroup
 	for i := 0; i < 100; i++ {
-		s.T().Logf("Tx %d: Pending", i)
+		t.Logf("Tx %d: Pending", i)
 
 		wg.Add(1)
 		go func(wg *sync.WaitGroup, i int) {
@@ -1813,7 +1816,7 @@ func (s *SQLTestSuite) TestExhaustConnectionPool() {
 
 			// Requesting a new transaction session.
 			start := time.Now()
-			s.T().Logf("Tx: %d: NewTx", i)
+			t.Logf("Tx: %d: NewTx", i)
 
 			expectError := false
 			if i%2 == 1 {
@@ -1821,7 +1824,7 @@ func (s *SQLTestSuite) TestExhaustConnectionPool() {
 			}
 
 			err := sess.Tx(func(tx db.Session) error {
-				s.T().Logf("Tx %d: OK (time to connect: %v)", i, time.Since(start))
+				t.Logf("Tx %d: OK (time to connect: %v)", i, time.Since(start))
 				// Let's suppose that we do a bunch of complex stuff and that the
 				// transaction lasts 3 seconds.
 				time.Sleep(time.Second * 3)
@@ -1840,10 +1843,10 @@ func (s *SQLTestSuite) TestExhaustConnectionPool() {
 				return nil
 			})
 			if expectError {
-				s.Error(err)
-				s.True(errors.Is(err, errRolledBack))
+				assert.Error(t, err)
+				assert.True(t, errors.Is(err, errRolledBack))
 			} else {
-				s.Require().NoError(err)
+				assert.NoError(t, err)
 			}
 		}(&wg, i)
 	}

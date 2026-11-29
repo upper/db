@@ -13,7 +13,7 @@ func TestOrderBy(t *testing.T) {
 		),
 	)
 
-	s := mustTrim(o.Compile(defaultTemplate))
+	s := mustTrim(t, o)
 	assert.Equal(t, `ORDER BY "foo"`, s)
 }
 
@@ -24,7 +24,7 @@ func TestOrderByRaw(t *testing.T) {
 		),
 	)
 
-	s := mustTrim(o.Compile(defaultTemplate))
+	s := mustTrim(t, o)
 	assert.Equal(t, `ORDER BY CASE WHEN id IN ? THEN 0 ELSE 1 END`, s)
 }
 
@@ -35,7 +35,7 @@ func TestOrderByDesc(t *testing.T) {
 		),
 	)
 
-	s := mustTrim(o.Compile(defaultTemplate))
+	s := mustTrim(t, o)
 	assert.Equal(t, `ORDER BY "foo" DESC`, s)
 }
 

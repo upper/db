@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -27,10 +28,10 @@ var (
 	reSpace     = regexp.MustCompile(`\s+`)
 )
 
-func mustTrim(a string, err error) string {
-	if err != nil {
-		panic(err.Error())
-	}
+func mustTrim(t testing.TB, c compilable) string {
+	t.Helper()
+	a, err := c.Compile(defaultTemplate)
+	require.NoError(t, err)
 	a = reInvisible.ReplaceAllString(strings.TrimSpace(a), " ")
 	a = reSpace.ReplaceAllString(strings.TrimSpace(a), " ")
 	return a

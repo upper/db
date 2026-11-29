@@ -8,48 +8,48 @@ import (
 
 func TestTableSimple(t *testing.T) {
 	table := TableWithName("artist")
-	assert.Equal(t, `"artist"`, mustTrim(table.Compile(defaultTemplate)))
+	assert.Equal(t, `"artist"`, mustTrim(t, table))
 }
 
 func TestTableCompound(t *testing.T) {
 	table := TableWithName("artist.foo")
-	assert.Equal(t, `"artist"."foo"`, mustTrim(table.Compile(defaultTemplate)))
+	assert.Equal(t, `"artist"."foo"`, mustTrim(t, table))
 }
 
 func TestTableCompoundAlias(t *testing.T) {
 	table := TableWithName("artist.foo AS baz")
 
-	assert.Equal(t, `"artist"."foo" AS "baz"`, mustTrim(table.Compile(defaultTemplate)))
+	assert.Equal(t, `"artist"."foo" AS "baz"`, mustTrim(t, table))
 }
 
 func TestTableImplicitAlias(t *testing.T) {
 	table := TableWithName("artist.foo baz")
 
-	assert.Equal(t, `"artist"."foo" AS "baz"`, mustTrim(table.Compile(defaultTemplate)))
+	assert.Equal(t, `"artist"."foo" AS "baz"`, mustTrim(t, table))
 }
 
 func TestTableMultiple(t *testing.T) {
 	table := TableWithName("artist.foo, artist.bar, artist.baz")
 
-	assert.Equal(t, `"artist"."foo", "artist"."bar", "artist"."baz"`, mustTrim(table.Compile(defaultTemplate)))
+	assert.Equal(t, `"artist"."foo", "artist"."bar", "artist"."baz"`, mustTrim(t, table))
 }
 
 func TestTableMultipleAlias(t *testing.T) {
 	table := TableWithName("artist.foo AS foo, artist.bar as bar, artist.baz As baz")
 
-	assert.Equal(t, `"artist"."foo" AS "foo", "artist"."bar" AS "bar", "artist"."baz" AS "baz"`, mustTrim(table.Compile(defaultTemplate)))
+	assert.Equal(t, `"artist"."foo" AS "foo", "artist"."bar" AS "bar", "artist"."baz" AS "baz"`, mustTrim(t, table))
 }
 
 func TestTableMinimal(t *testing.T) {
 	table := TableWithName("a")
 
-	assert.Equal(t, `"a"`, mustTrim(table.Compile(defaultTemplate)))
+	assert.Equal(t, `"a"`, mustTrim(t, table))
 }
 
 func TestTableEmpty(t *testing.T) {
 	table := TableWithName("")
 
-	assert.Equal(t, "", mustTrim(table.Compile(defaultTemplate)))
+	assert.Equal(t, "", mustTrim(t, table))
 }
 
 func BenchmarkTableWithName(b *testing.B) {

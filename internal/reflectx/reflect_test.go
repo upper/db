@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type E1 struct {
@@ -406,7 +407,7 @@ func BenchmarkFieldNameL1(b *testing.B) {
 		v := reflect.ValueOf(e4)
 		f := v.FieldByName("D")
 		if f.Interface().(int) != 1 {
-			b.Fatal("Wrong value.")
+			require.FailNow(b, "Wrong value.")
 		}
 	}
 }
@@ -418,7 +419,7 @@ func BenchmarkFieldNameL4(b *testing.B) {
 		v := reflect.ValueOf(e4)
 		f := v.FieldByName("A")
 		if f.Interface().(int) != 1 {
-			b.Fatal("Wrong value.")
+			require.FailNow(b, "Wrong value.")
 		}
 	}
 }
@@ -429,7 +430,7 @@ func BenchmarkFieldPosL1(b *testing.B) {
 		v := reflect.ValueOf(e4)
 		f := v.Field(1)
 		if f.Interface().(int) != 1 {
-			b.Fatal("Wrong value.")
+			require.FailNow(b, "Wrong value.")
 		}
 	}
 }
@@ -444,7 +445,7 @@ func BenchmarkFieldPosL4(b *testing.B) {
 		f = f.Field(0)
 		f = f.Field(0)
 		if f.Interface().(int) != 1 {
-			b.Fatal("Wrong value.")
+			require.FailNow(b, "Wrong value.")
 		}
 	}
 }
@@ -457,7 +458,7 @@ func BenchmarkFieldByIndexL4(b *testing.B) {
 		v := reflect.ValueOf(e4)
 		f := FieldByIndexes(v, idx)
 		if f.Interface().(int) != 1 {
-			b.Fatal("Wrong value.")
+			require.FailNow(b, "Wrong value.")
 		}
 	}
 }

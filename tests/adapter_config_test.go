@@ -2,13 +2,14 @@ package db_test
 
 import (
 	"fmt"
-	"log"
 	"math/rand"
 	"net"
 	"os"
 	"strconv"
+	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"github.com/upper/db/v4"
 
@@ -83,7 +84,8 @@ func init() {
 	}
 }
 
-func getRandomPort() int {
+func getRandomPort(t testing.TB) int {
+	t.Helper()
 	for i := 0; i < 5; i++ {
 		port := minPort + rand.Intn(maxPort-minPort)
 
@@ -94,14 +96,14 @@ func getRandomPort() int {
 		}
 	}
 
-	log.Fatalf("could not find a free port")
+	require.FailNow(t, "could not find a free port")
 
 	return 0
 }
 
-func newPostgreSQLTestHelper() func() (Helper, string, int) {
-	return func() (Helper, string, int) {
-		host, port := os.Getenv("DB_HOST"), getRandomPort()
+func newPostgreSQLTestHelper() func(t *testing.T) (Helper, string, int) {
+	return func(t *testing.T) (Helper, string, int) {
+		host, port := os.Getenv("DB_HOST"), getRandomPort(t)
 
 		connURL := postgresql.ConnectionURL{
 			Database: os.Getenv("DB_NAME"),
@@ -118,9 +120,9 @@ func newPostgreSQLTestHelper() func() (Helper, string, int) {
 	}
 }
 
-func newMySQLTestHelper() func() (Helper, string, int) {
-	return func() (Helper, string, int) {
-		host, port := os.Getenv("DB_HOST"), getRandomPort()
+func newMySQLTestHelper() func(t *testing.T) (Helper, string, int) {
+	return func(t *testing.T) (Helper, string, int) {
+		host, port := os.Getenv("DB_HOST"), getRandomPort(t)
 
 		connURL := mysql.ConnectionURL{
 			Database: os.Getenv("DB_NAME"),
@@ -139,9 +141,9 @@ func newMySQLTestHelper() func() (Helper, string, int) {
 	}
 }
 
-func newCockroachDBTestHelper() func() (Helper, string, int) {
-	return func() (Helper, string, int) {
-		host, port := os.Getenv("DB_HOST"), getRandomPort()
+func newCockroachDBTestHelper() func(t *testing.T) (Helper, string, int) {
+	return func(t *testing.T) (Helper, string, int) {
+		host, port := os.Getenv("DB_HOST"), getRandomPort(t)
 
 		connURL := cockroachdb.ConnectionURL{
 			Database: os.Getenv("DB_NAME"),
@@ -158,9 +160,9 @@ func newCockroachDBTestHelper() func() (Helper, string, int) {
 	}
 }
 
-func newMSSQLTestHelper() func() (Helper, string, int) {
-	return func() (Helper, string, int) {
-		host, port := os.Getenv("DB_HOST"), getRandomPort()
+func newMSSQLTestHelper() func(t *testing.T) (Helper, string, int) {
+	return func(t *testing.T) (Helper, string, int) {
+		host, port := os.Getenv("DB_HOST"), getRandomPort(t)
 
 		connURL := mssql.ConnectionURL{
 			Database: "master",
@@ -175,9 +177,9 @@ func newMSSQLTestHelper() func() (Helper, string, int) {
 	}
 }
 
-func newMongoDBTestHelper() func() (Helper, string, int) {
-	return func() (Helper, string, int) {
-		host, port := os.Getenv("DB_HOST"), getRandomPort()
+func newMongoDBTestHelper() func(t *testing.T) (Helper, string, int) {
+	return func(t *testing.T) (Helper, string, int) {
+		host, port := os.Getenv("DB_HOST"), getRandomPort(t)
 
 		connURL := mongo.ConnectionURL{
 			Database: "admin",
