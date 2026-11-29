@@ -1,3 +1,5 @@
+//go:build integration
+
 package mongo_test
 
 import (

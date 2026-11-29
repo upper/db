@@ -1,10 +1,9 @@
-package db_test
+package testsuite
 
 import (
 	"database/sql/driver"
 	"time"
 
-	"github.com/stretchr/testify/suite"
 	db "github.com/upper/db/v4"
 )
 
@@ -91,19 +90,7 @@ func fib(i uint64) uint64 {
 }
 
 type GenericTestSuite struct {
-	suite.Suite
-
-	Helper
-}
-
-func (s *GenericTestSuite) AfterTest(suiteName, testName string) {
-	err := s.TearDown()
-	s.Require().NoError(err)
-}
-
-func (s *GenericTestSuite) BeforeTest(suiteName, testName string) {
-	err := s.SetUp()
-	s.Require().NoError(err)
+	Suite
 }
 
 func (s *GenericTestSuite) TestDatesAndUnicode() {

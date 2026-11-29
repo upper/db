@@ -1,21 +1,13 @@
-TEST_FLAGS  ?=
+# Compatibility entry points; the root Makefile owns test routing.
+.PHONY: all test test-all test-unit test-integration venv
+all test test-all:
+	$(MAKE) -C .. test
 
-GODEBUG    ?=x509negativeserial=1
+test-unit:
+	$(MAKE) -C .. test-unit
 
-export GODEBUG
-
-all: test-all
+test-integration:
+	$(MAKE) -C .. test-integration
 
 venv:
 	$(MAKE) -C ansible venv
-
-test: venv
-	go test \
-		-failfast \
-		-timeout 30m \
-		-race \
-		-v \
-		$(TEST_FLAGS)
-
-test-all:
-	TEST_FLAGS="-run ." $(MAKE) test

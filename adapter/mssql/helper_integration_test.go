@@ -1,4 +1,6 @@
-package mssql
+//go:build integration
+
+package mssql_test
 
 import (
 	"database/sql"

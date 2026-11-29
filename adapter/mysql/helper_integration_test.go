@@ -1,7 +1,10 @@
+//go:build integration
+
 package mysql_test
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -75,11 +78,7 @@ func (h *Helper) Adapter() string {
 }
 
 func (h *Helper) TearDown() error {
-	if err := cleanUp(h.sess); err != nil {
-		return err
-	}
-
-	return h.sess.Close()
+	return errors.Join(cleanUp(h.sess), h.sess.Close())
 }
 
 func (h *Helper) SetUp() error {

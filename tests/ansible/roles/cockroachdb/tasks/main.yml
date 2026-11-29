@@ -1,35 +1,29 @@
 - name: "Set task facts"
   set_fact:
-    container_name: "{{ container_name_prefix }}cockroachdb_{{ cockroachdb_version }}"
+    container_name: "{{ test_container_name }}"
     container_image: "docker.io/cockroachdb/cockroach:{{ cockroachdb_version }}"
-    container_bind_port: "{{ 26257 if container_bind_port == '' else container_bind_port }}"
+    container_service_port: 26257
   tags:
     - up
     - down
-- name: Escape container name
-  set_fact:
-    container_name: "{{ container_name | regex_replace('[^a-zA-Z0-9]', '_') }}"
+- name: Verify ownership and remove only this run's resource on teardown
+  import_tasks: "{{ playbook_dir }}/tasks/ownership.yml"
   tags:
     - up
     - down
-- name: "Force-stop CockroachDB {{ cockroachdb_version }}"
-  docker_container:
-    name: "{{ container_name }}"
-    state: absent
+- name: Create and start only a new run-owned container
+  import_tasks: "{{ playbook_dir }}/tasks/create.yml"
+  vars:
+    container_env_args:
+      - --env
+      - "COCKROACH_USER={{ db_username }}"
+      - --env
+      - "COCKROACH_DATABASE={{ db_name }}"
+    container_command: [start-single-node, --insecure]
   tags:
     - up
-    - down
-- name: "Run CockroachDB {{ cockroachdb_version }}"
-  docker_container:
-    name: "{{ container_name }}"
-    image: "{{ container_image }}"
-    state: started
-    ports:
-      - "{{ container_bind_ip }}:{{ container_bind_port }}:26257"
-    env:
-      COCKROACH_USER: "{{ db_username }}"
-      COCKROACH_DATABASE: "{{ db_name }}"
-    command: "start-single-node --insecure"
+- name: Read and retain the owned endpoint before health checks
+  import_tasks: "{{ playbook_dir }}/tasks/endpoint.yml"
   tags:
     - up
 - name: "CockroachDB health check"

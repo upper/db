@@ -1,4 +1,4 @@
-package db_test
+package testsuite
 
 import (
 	"context"
@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/stretchr/testify/suite"
 	"github.com/upper/db/v4"
 	"github.com/upper/db/v4/internal/sqlbuilder"
 )
@@ -78,19 +77,11 @@ func (*User) Store(sess db.Session) db.Store {
 }
 
 type RecordTestSuite struct {
-	suite.Suite
-
-	Helper
-}
-
-func (s *RecordTestSuite) AfterTest(suiteName, testName string) {
-	err := s.TearDown()
-	s.Require().NoError(err)
+	Suite
 }
 
 func (s *RecordTestSuite) BeforeTest(suiteName, testName string) {
-	err := s.SetUp()
-	s.Require().NoError(err)
+	s.Suite.BeforeTest(suiteName, testName)
 
 	sess := s.Helper.Session()
 

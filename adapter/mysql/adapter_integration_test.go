@@ -1,3 +1,5 @@
+//go:build integration
+
 package mysql_test
 
 import (
@@ -8,9 +10,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/stretchr/testify/suite"
 	"github.com/upper/db/v4"
 	"github.com/upper/db/v4/adapter/mysql"
+	"github.com/upper/db/v4/internal/testsuite"
 )
 
 type int64Compat int64
@@ -62,11 +64,7 @@ type autoCustomJSON struct {
 type AdapterTests struct {
 	*Helper
 
-	suite.Suite
-}
-
-func (s *AdapterTests) SetupSuite() {
-	s.Helper = &Helper{}
+	testsuite.Suite
 }
 
 func (s *AdapterTests) TestInsertReturningCompositeKey_Issue383() {

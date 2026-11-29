@@ -1,3 +1,5 @@
+//go:build integration
+
 package postgresql_test
 
 import (
@@ -8,7 +10,6 @@ import (
 	"fmt"
 	"math/rand"
 	"net"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -16,9 +17,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/suite"
 	db "github.com/upper/db/v4"
 	"github.com/upper/db/v4/adapter/postgresql"
+	"github.com/upper/db/v4/internal/testsuite"
 )
 
 type customJSONBObjectArray []customJSONB
@@ -110,11 +111,7 @@ func (i64a *int64CompatArray) Scan(src interface{}) error {
 type AdapterTests struct {
 	*Helper
 
-	suite.Suite
-}
-
-func (s *AdapterTests) SetupSuite() {
-	s.Helper = &Helper{}
+	testsuite.Suite
 }
 
 func (s *AdapterTests) Test_Issue469_BadConnection() {
@@ -933,7 +930,7 @@ func (s *AdapterTests) Test_Issue602_IncorrectBinaryFormat() {
 		Password: s.Helper.connURL.Password,
 		Host:     s.Helper.connURL.Host,
 		Options: map[string]string{
-			"timezone": os.Getenv("DB_TIMEZONE"),
+			"timezone": testsuite.TimeZone,
 		},
 	}
 
@@ -1099,7 +1096,7 @@ func (s *AdapterTests) Test_Issue391_BinaryMode() {
 		Password: s.Helper.connURL.Password,
 		Host:     s.Helper.connURL.Host,
 		Options: map[string]string{
-			"timezone": os.Getenv("DB_TIMEZONE"),
+			"timezone": testsuite.TimeZone,
 		},
 	}
 
@@ -1400,8 +1397,4 @@ func (s *AdapterTests) Test_Issue601_ErrorCarrying() {
 
 	err = sess.Collection("issue_601").Find().All(&items)
 	s.NoError(err)
-}
-
-func TestAdapter(t *testing.T) {
-	suite.Run(t, &AdapterTests{})
 }

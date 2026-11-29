@@ -1,0 +1,31 @@
+# docker_container is a reconciler: even after an absent-name check it may adopt
+# or replace an intervening object. Docker CREATE has exclusive name semantics.
+- name: Create a new container exclusively
+  command:
+    argv: "{{ ['docker', 'create', '--name', container_name, '--label', 'upper.db.test-run=' + container_name_prefix, '--memory', container_memory, '--memory-swap', container_memory, '--publish', container_bind_ip + ':0:' + (container_service_port | string)] + (container_extra_args | default([])) + container_env_args + [container_image] + (container_command | default([])) }}"
+  register: created_container
+  changed_when: created_container.rc == 0
+  no_log: true
+- name: Validate the returned immutable container ID
+  assert:
+    that:
+      - (created_container.stdout | trim) is match('^[a-f0-9]{64}$')
+- name: Retain the created ID before starting the container
+  copy:
+    dest: "{{ test_resource_file }}"
+    mode: '0600'
+    content: "{{ {'id': created_container.stdout | trim, 'run': container_name_prefix, 'port': ''} | to_json }}"
+- name: Start only the container this invocation created
+  command:
+    argv: ['docker', 'start', "{{ created_container.stdout | trim }}"]
+  register: started_container
+  changed_when: started_container.rc == 0
+- name: Inspect only the created immutable ID
+  docker_container_info:
+    name: "{{ created_container.stdout | trim }}"
+  register: test_container
+- name: Verify the created immutable resource still exists
+  assert:
+    that:
+      - test_container.exists
+      - test_container.container.Id == (created_container.stdout | trim)

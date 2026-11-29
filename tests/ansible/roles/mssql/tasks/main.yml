@@ -1,35 +1,30 @@
 - name: "Set task facts"
   set_fact:
-    container_name: "{{ container_name_prefix }}mssql_{{ mssql_version }}"
+    container_name: "{{ test_container_name }}"
     container_image: "mcr.microsoft.com/mssql/server:{{ mssql_version }}"
-    container_bind_port: "{{ 1433 if container_bind_port == '' else container_bind_port }}"
+    container_service_port: 1433
     db_username: "sa"
     db_name: "master"
   tags:
     - up
     - down
-- name: Escape container name
-  set_fact:
-    container_name: "{{ container_name | regex_replace('[^a-zA-Z0-9]', '_') }}"
+- name: Verify ownership and remove only this run's resource on teardown
+  import_tasks: "{{ playbook_dir }}/tasks/ownership.yml"
   tags:
     - up
     - down
-- name: "Force-stop MSSQL {{ mssql_version }}"
-  docker_container:
-    name: "{{ container_name }}"
-    state: absent
+- name: Create and start only a new run-owned container
+  import_tasks: "{{ playbook_dir }}/tasks/create.yml"
+  vars:
+    container_env_args:
+      - --env
+      - "ACCEPT_EULA=Y"
+      - --env
+      - "SA_PASSWORD={{ db_password }}"
   tags:
-    - down
-- name: "Run MSSQL {{ mssql_version }}"
-  docker_container:
-    name: "{{ container_name }}"
-    image: "{{ container_image }}"
-    state: started
-    ports:
-      - "{{ container_bind_ip }}:{{ container_bind_port }}:1433"
-    env:
-      ACCEPT_EULA: "Y"
-      SA_PASSWORD: "{{ db_password }}"
+    - up
+- name: Read and retain the owned endpoint before health checks
+  import_tasks: "{{ playbook_dir }}/tasks/endpoint.yml"
   tags:
     - up
 - name: "MSSQL health check"

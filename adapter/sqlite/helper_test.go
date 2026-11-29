@@ -23,18 +23,20 @@ package sqlite
 
 import (
 	"database/sql"
-	"os"
+	"path/filepath"
+	"testing"
 
 	db "github.com/upper/db/v4"
 	"github.com/upper/db/v4/internal/testsuite"
 )
 
-var settings = ConnectionURL{
-	Database: os.Getenv("DB_NAME"),
+func newHelper(t *testing.T) *Helper {
+	return &Helper{connURL: ConnectionURL{Database: filepath.Join(t.TempDir(), "test.db")}}
 }
 
 type Helper struct {
-	sess db.Session
+	connURL ConnectionURL
+	sess    db.Session
 }
 
 func (h *Helper) Session() db.Session {
@@ -52,7 +54,7 @@ func (h *Helper) TearDown() error {
 func (h *Helper) SetUp() error {
 	var err error
 
-	h.sess, err = Open(settings)
+	h.sess, err = Open(h.connURL)
 	if err != nil {
 		return err
 	}
