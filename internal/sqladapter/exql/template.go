@@ -132,10 +132,6 @@ func (t *Template) getTemplate(k string) (*template.Template, bool) {
 	t.templateMutex.RLock()
 	defer t.templateMutex.RUnlock()
 
-	if t.templateMap == nil {
-		t.templateMap = make(map[string]*template.Template)
-	}
-
 	v, ok := t.templateMap[k]
 	return v, ok
 }
@@ -143,6 +139,10 @@ func (t *Template) getTemplate(k string) (*template.Template, bool) {
 func (t *Template) setTemplate(k string, v *template.Template) {
 	t.templateMutex.Lock()
 	defer t.templateMutex.Unlock()
+
+	if t.templateMap == nil {
+		t.templateMap = make(map[string]*template.Template)
+	}
 
 	t.templateMap[k] = v
 }
