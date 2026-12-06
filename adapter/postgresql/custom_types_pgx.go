@@ -26,8 +26,10 @@ package postgresql
 
 import (
 	"database/sql/driver"
+	"encoding/json"
 
-	"github.com/jackc/pgtype"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/upper/db/v4/internal/pgxcodec"
 )
 
 // JSONB represents a PostgreSQL's JSONB value:
@@ -39,52 +41,38 @@ type JSONB struct {
 
 // MarshalJSON encodes the wrapper value as JSON.
 func (j JSONB) MarshalJSON() ([]byte, error) {
-	t := &pgtype.JSONB{}
-	if err := t.Set(j.Data); err != nil {
-		return nil, err
+	data, err := pgxcodec.EncodeJSON(j.Data)
+	if err == nil && data == nil {
+		return []byte("null"), nil
 	}
-	return t.MarshalJSON()
+	return data, err
 }
 
 // UnmarshalJSON decodes the given JSON into the wrapped value.
 func (j *JSONB) UnmarshalJSON(b []byte) error {
-	t := &pgtype.JSONB{}
-	if err := t.UnmarshalJSON(b); err != nil {
-		return err
+	var data interface{}
+	if b != nil {
+		if err := json.Unmarshal(b, &data); err != nil {
+			return err
+		}
 	}
-	if j.Data == nil {
-		j.Data = t.Get()
-		return nil
-	}
-	if err := t.AssignTo(&j.Data); err != nil {
-		return err
-	}
+
+	j.Data = data
 	return nil
 }
 
 // Scan satisfies the sql.Scanner interface.
 func (j *JSONB) Scan(src interface{}) error {
-	t := &pgtype.JSONB{}
-	if err := t.Scan(src); err != nil {
-		return err
-	}
-	if j.Data == nil {
-		j.Data = t.Get()
-		return nil
-	}
-	if err := t.AssignTo(j.Data); err != nil {
-		return err
-	}
-	return nil
+	return pgxcodec.ScanJSON(&j.Data, src)
 }
 
 // Value satisfies the driver.Valuer interface.
 func (j JSONB) Value() (driver.Value, error) {
-	t := &pgtype.JSONB{}
-	if err := t.Set(j.Data); err != nil {
+	data, err := pgxcodec.EncodeJSON(j.Data)
+	if err != nil || data == nil {
 		return nil, err
 	}
-	return t.Value()
+	return data, nil
 }
 
 // StringArray represents a one-dimensional array of strings (`[]string{}`)
@@ -94,104 +82,61 @@ type StringArray []string
 
 // Value satisfies the driver.Valuer interface.
 func (a StringArray) Value() (driver.Value, error) {
-	t := pgtype.TextArray{}
-	if err := t.Set(a); err != nil {
-		return nil, err
-	}
-	return t.Value()
+	return pgxcodec.ArrayValue(pgtype.TextArrayOID, []string(a))
 }
 
 // Scan satisfies the sql.Scanner interface.
 func (sa *StringArray) Scan(src interface{}) error {
-	d := []string{}
-	t := pgtype.TextArray{}
-	if err := t.Scan(src); err != nil {
-		return err
-	}
-	if err := t.AssignTo(&d); err != nil {
-		return err
-	}
-	*sa = StringArray(d)
-	return nil
+	return pgxcodec.ScanArray(pgtype.TextArrayOID, sa, src)
 }
 
 type Bytea []byte
 
 func (b Bytea) Value() (driver.Value, error) {
-	t := pgtype.Bytea{Bytes: b}
-	if err := t.Set(b); err != nil {
-		return nil, err
+	if b == nil {
+		return nil, nil
 	}
-	return t.Value()
+	return []byte(b), nil
 }
 
 func (b *Bytea) Scan(src interface{}) error {
-	d := []byte{}
-	t := pgtype.Bytea{}
-	if err := t.Scan(src); err != nil {
+	data, err := pgxcodec.ScanBytea(src)
+	if err != nil {
 		return err
 	}
-	if err := t.AssignTo(&d); err != nil {
-		return err
-	}
-	*b = Bytea(d)
+
+	*b = Bytea(data)
 	return nil
 }
 
-// ByteaArray represents a one-dimensional array of strings (`[]string{}`)
-// that is compatible with PostgreSQL's text array (`text[]`). ByteaArray
+// ByteaArray represents a one-dimensional array of byte slices (`[][]byte{}`)
+// that is compatible with PostgreSQL's bytea array (`bytea[]`). ByteaArray
 // satisfies sqlbuilder.ScannerValuer.
 type ByteaArray [][]byte
 
 // Value satisfies the driver.Valuer interface.
 func (a ByteaArray) Value() (driver.Value, error) {
-	t := pgtype.ByteaArray{}
-	if err := t.Set(a); err != nil {
-		return nil, err
-	}
-	return t.Value()
+	return pgxcodec.ArrayValue(pgtype.ByteaArrayOID, [][]byte(a))
 }
 
 // Scan satisfies the sql.Scanner interface.
 func (ba *ByteaArray) Scan(src interface{}) error {
-	d := [][]byte{}
-	t := pgtype.ByteaArray{}
-	if err := t.Scan(src); err != nil {
-		return err
-	}
-	if err := t.AssignTo(&d); err != nil {
-		return err
-	}
-	*ba = ByteaArray(d)
-	return nil
+	return pgxcodec.ScanArray(pgtype.ByteaArrayOID, ba, src)
 }
 
 // Int64Array represents a one-dimensional array of int64s (`[]int64{}`) that
-// is compatible with PostgreSQL's integer array (`integer[]`). Int64Array
+// is compatible with PostgreSQL's bigint array (`bigint[]`). Int64Array
 // satisfies sqlbuilder.ScannerValuer.
 type Int64Array []int64
 
 // Value satisfies the driver.Valuer interface.
 func (i64a Int64Array) Value() (driver.Value, error) {
-	t := pgtype.Int8Array{}
-	if err := t.Set(i64a); err != nil {
-		return nil, err
-	}
-	return t.Value()
+	return pgxcodec.ArrayValue(pgtype.Int8ArrayOID, []int64(i64a))
 }
 
 // Scan satisfies the sql.Scanner interface.
 func (i64a *Int64Array) Scan(src interface{}) error {
-	d := []int64{}
-	t := pgtype.Int8Array{}
-	if err := t.Scan(src); err != nil {
-		return err
-	}
-	if err := t.AssignTo(&d); err != nil {
-		return err
-	}
-	*i64a = Int64Array(d)
-	return nil
+	return pgxcodec.ScanArray(pgtype.Int8ArrayOID, i64a, src)
 }
 
 // Int32Array represents a one-dimensional array of int32s (`[]int32{}`) that
@@ -201,25 +146,12 @@ type Int32Array []int32
 
 // Value satisfies the driver.Valuer interface.
 func (i32a Int32Array) Value() (driver.Value, error) {
-	t := pgtype.Int4Array{}
-	if err := t.Set(i32a); err != nil {
-		return nil, err
-	}
-	return t.Value()
+	return pgxcodec.ArrayValue(pgtype.Int4ArrayOID, []int32(i32a))
 }
 
 // Scan satisfies the sql.Scanner interface.
 func (i32a *Int32Array) Scan(src interface{}) error {
-	d := []int32{}
-	t := pgtype.Int4Array{}
-	if err := t.Scan(src); err != nil {
-		return err
-	}
-	if err := t.AssignTo(&d); err != nil {
-		return err
-	}
-	*i32a = Int32Array(d)
-	return nil
+	return pgxcodec.ScanArray(pgtype.Int4ArrayOID, i32a, src)
 }
 
 // Float64Array represents a one-dimensional array of float64s (`[]float64{}`)
@@ -229,25 +161,12 @@ type Float64Array []float64
 
 // Value satisfies the driver.Valuer interface.
 func (f64a Float64Array) Value() (driver.Value, error) {
-	t := pgtype.Float8Array{}
-	if err := t.Set(f64a); err != nil {
-		return nil, err
-	}
-	return t.Value()
+	return pgxcodec.ArrayValue(pgtype.Float8ArrayOID, []float64(f64a))
 }
 
 // Scan satisfies the sql.Scanner interface.
 func (f64a *Float64Array) Scan(src interface{}) error {
-	d := []float64{}
-	t := pgtype.Float8Array{}
-	if err := t.Scan(src); err != nil {
-		return err
-	}
-	if err := t.AssignTo(&d); err != nil {
-		return err
-	}
-	*f64a = Float64Array(d)
-	return nil
+	return pgxcodec.ScanArray(pgtype.Float8ArrayOID, f64a, src)
 }
 
 // Float32Array represents a one-dimensional array of float32s (`[]float32{}`)
@@ -257,51 +176,25 @@ type Float32Array []float32
 
 // Value satisfies the driver.Valuer interface.
 func (f32a Float32Array) Value() (driver.Value, error) {
-	t := pgtype.Float8Array{}
-	if err := t.Set(f32a); err != nil {
-		return nil, err
-	}
-	return t.Value()
+	return pgxcodec.ArrayValue(pgtype.Float8ArrayOID, []float32(f32a))
 }
 
 // Scan satisfies the sql.Scanner interface.
 func (f32a *Float32Array) Scan(src interface{}) error {
-	d := []float32{}
-	t := pgtype.Float8Array{}
-	if err := t.Scan(src); err != nil {
-		return err
-	}
-	if err := t.AssignTo(&d); err != nil {
-		return err
-	}
-	*f32a = Float32Array(d)
-	return nil
+	return pgxcodec.ScanArray(pgtype.Float8ArrayOID, f32a, src)
 }
 
-// BoolArray represents a one-dimensional array of int64s (`[]bool{}`) that
-// is compatible with PostgreSQL's boolean type (`boolean[]`). BoolArray
+// BoolArray represents a one-dimensional array of booleans (`[]bool{}`) that
+// is compatible with PostgreSQL's boolean array (`boolean[]`). BoolArray
 // satisfies sqlbuilder.ScannerValuer.
 type BoolArray []bool
 
 // Value satisfies the driver.Valuer interface.
 func (ba BoolArray) Value() (driver.Value, error) {
-	t := pgtype.BoolArray{}
-	if err := t.Set(ba); err != nil {
-		return nil, err
-	}
-	return t.Value()
+	return pgxcodec.ArrayValue(pgtype.BoolArrayOID, []bool(ba))
 }
 
 // Scan satisfies the sql.Scanner interface.
 func (ba *BoolArray) Scan(src interface{}) error {
-	d := []bool{}
-	t := pgtype.BoolArray{}
-	if err := t.Scan(src); err != nil {
-		return err
-	}
-	if err := t.AssignTo(&d); err != nil {
-		return err
-	}
-	*ba = BoolArray(d)
-	return nil
+	return pgxcodec.ScanArray(pgtype.BoolArrayOID, ba, src)
 }

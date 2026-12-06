@@ -19,17 +19,18 @@
 // OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 // WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-// Package mssql wraps the github.com/go-sql-driver/mssql MySQL driver. See
-// https://github.com/upper/db/adapter/mssql for documentation, particularities and usage
-// examples.
+// Package mssql provides an upper/db adapter for Microsoft SQL Server.
 package mssql
 
 import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"fmt"
 	"strings"
 
-	"database/sql"
-
-	_ "github.com/denisenkom/go-mssqldb" // MSSQL driver
+	mssqldb "github.com/microsoft/go-mssqldb"
+	"github.com/microsoft/go-mssqldb/msdsn"
 	db "github.com/upper/db/v4"
 	"github.com/upper/db/v4/internal/sqladapter"
 	"github.com/upper/db/v4/internal/sqladapter/exql"
@@ -42,8 +43,100 @@ func (*database) Template() *exql.Template {
 	return template
 }
 
-func (*database) OpenDSN(sess sqladapter.Session, dsn string) (*sql.DB, error) {
-	return sql.Open("mssql", dsn)
+func (*database) OpenDSN(_ sqladapter.Session, dsn string) (*sql.DB, error) {
+	config, err := msdsn.Parse(dsn)
+	if err != nil {
+		return nil, err
+	}
+
+	// Use the same placeholder rewriting as the mssql driver registration.
+	connector := mssqldb.NewConnectorWithProcessQueryText(config)
+	return sql.OpenDB(&compatibleConnector{Connector: connector}), nil
+}
+
+type compatibleConnector struct {
+	*mssqldb.Connector
+}
+
+func (c *compatibleConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.Connector.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	native, ok := conn.(*mssqldb.Conn)
+	if !ok {
+		_ = conn.Close()
+		return nil, fmt.Errorf("mssql: unexpected driver connection %T", conn)
+	}
+	return &compatibleConn{Conn: native}, nil
+}
+
+type compatibleConn struct {
+	*mssqldb.Conn
+}
+
+// CheckNamedValue applies numeric compatibility to regular and prepared statements.
+func (c *compatibleConn) CheckNamedValue(value *driver.NamedValue) error {
+	value.Value = legacyNumericParameter(value.Value)
+	return c.Conn.CheckNamedValue(value)
+}
+
+func (c *compatibleConn) Unwrap() *mssqldb.Conn {
+	return c.Conn
+}
+
+// legacyNumericParameter preserves the former driver's wire types for built-in
+// numbers. In particular, the Microsoft driver sends int8 as unsigned TINYINT.
+func legacyNumericParameter(value interface{}) interface{} {
+	switch value := value.(type) {
+	case int:
+		return int64(value)
+	case int8:
+		return int64(value)
+	case int16:
+		return int64(value)
+	case int32:
+		return int64(value)
+	case uint8:
+		return int64(value)
+	case float32:
+		return float64(value)
+	case sql.Out:
+		return legacyNumericOutput(value)
+	default:
+		return value
+	}
+}
+
+// The driver widens defined numeric types through database/sql's default
+// converter. The converted pointer still points to the caller's value, so
+// the driver can scan the result with the destination's original range.
+type (
+	outputInt     int
+	outputInt8    int8
+	outputInt16   int16
+	outputInt32   int32
+	outputUint8   uint8
+	outputFloat32 float32
+)
+
+func legacyNumericOutput(value sql.Out) sql.Out {
+	switch dest := value.Dest.(type) {
+	case *int:
+		value.Dest = (*outputInt)(dest)
+	case *int8:
+		value.Dest = (*outputInt8)(dest)
+	case *int16:
+		value.Dest = (*outputInt16)(dest)
+	case *int32:
+		value.Dest = (*outputInt32)(dest)
+	case *uint8:
+		value.Dest = (*outputUint8)(dest)
+	case *float32:
+		value.Dest = (*outputFloat32)(dest)
+	}
+	return value
 }
 
 func (*database) Collections(sess sqladapter.Session) (collections []string, err error) {

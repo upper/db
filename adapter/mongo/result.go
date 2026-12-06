@@ -33,9 +33,9 @@ import (
 	"encoding/json"
 
 	db "github.com/upper/db/v4"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/upper/db/v4/internal/immutable"
 )
@@ -351,7 +351,7 @@ func (res *result) Next(dst interface{}) bool {
 }
 
 // Delete remove the matching items from the collection.
-func (res *result) Delete() error {
+func (res *result) Delete() (err error) {
 	ctx := context.Background()
 
 	rq, err := res.build()
@@ -368,11 +368,14 @@ func (res *result) Delete() error {
 		})
 	}(time.Now())
 
-	_, err = rq.c.collection.DeleteMany(ctx, rq.conditions)
+	deleted, err := rq.c.collection.DeleteMany(ctx, rq.conditions)
 	if err != nil {
 		return err
 	}
 
+	if !deleted.Acknowledged {
+		return ErrUnacknowledgedWrite
+	}
 	return nil
 }
 
@@ -410,9 +413,13 @@ func (res *result) Update(src interface{}) (err error) {
 		})
 	}(time.Now())
 
-	_, err = rq.c.collection.UpdateMany(ctx, rq.conditions, updateSet)
+	updated, err := rq.c.collection.UpdateMany(ctx, rq.conditions, updateSet)
 	if err != nil {
 		return err
+	}
+
+	if !updated.Acknowledged {
+		return ErrUnacknowledgedWrite
 	}
 	return nil
 }

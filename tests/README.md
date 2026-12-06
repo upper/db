@@ -42,9 +42,21 @@ TARGET=postgresql-17 go test -tags integration ./adapter/postgresql \
 and distinguishes unsupported features from known coverage gaps. Existing
 `SkipTest_` methods remain intentionally disabled.
 
-CI requires the complete default pgx unit/embedded and external integration paths
-on Go 1.22, 1.23 and 1.24. Those same jobs also require all-package compilation with `pq` and
-integration tags. The existing pq `TestScanJSONB` raw-byte unit case still fails;
-CI reports it in a separate explicitly non-blocking step. Its assertion and
-production implementation remain unchanged. Passing pq compilation does not mean
-that pq unit or database integration execution passed.
+CI runs the default pgx unit and integration suites. It also checks that all
+packages and integration suites compile with the `pq` tag. A separate required
+step runs the lib/pq JSONB unit regressions for both adapters:
+
+```sh
+go test -tags pq ./adapter/postgresql ./adapter/cockroachdb -run '^TestScanJSONB(WithPQ)?$' -v
+```
+
+To run the raw and structured JSONB round trip on a live database, install the
+integration test requirements and select the adapter and target:
+
+```sh
+make test-setup
+TARGET=postgresql-17 go test -tags 'integration pq' ./adapter/postgresql \
+  -run 'TestIntegration/postgresql-17/Specific/TestOptionTypeJsonbStruct$' -v
+TARGET=cockroachdb-v23 go test -tags 'integration pq' ./adapter/cockroachdb \
+  -run 'TestIntegration/cockroachdb-v23/Specific/TestOptionTypeJsonbStruct$' -v
+```

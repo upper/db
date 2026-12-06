@@ -28,8 +28,8 @@ import (
 
 	db "github.com/upper/db/v4"
 	"github.com/upper/db/v4/internal/adapter"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 // Collection represents a mongodb collection.
@@ -233,11 +233,13 @@ func (col *Collection) Name() string {
 
 // Truncate deletes all rows from the table.
 func (col *Collection) Truncate() error {
-	err := col.collection.Drop(context.Background())
-	if err != nil {
+	if err := col.collection.Drop(context.Background()); err != nil {
 		return err
 	}
 
+	if col.parent.unacknowledgedWrites {
+		return ErrUnacknowledgedWrite
+	}
 	return nil
 }
 
@@ -266,6 +268,9 @@ func (col *Collection) Insert(item interface{}) (db.InsertResult, error) {
 		return nil, err
 	}
 
+	if !res.Acknowledged {
+		return nil, ErrUnacknowledgedWrite
+	}
 	return db.NewInsertResult(res.InsertedID), nil
 }
 

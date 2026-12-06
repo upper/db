@@ -752,27 +752,40 @@ func (s *AdapterTests) TestOptionTypeJsonbStruct() {
 		Settings Settings                `db:"settings"`
 	}
 
-	item1 := &OptionType{
+	item := &OptionType{
 		Name:     "Hi",
 		Tags:     []string{"aah", "ok"},
 		Settings: Settings{Name: "a", Num: 123},
 	}
 
-	record, err := optionTypes.Insert(item1)
+	record, err := optionTypes.Insert(item)
 	s.NoError(err)
 
 	if pk, ok := record.ID().(int64); !ok || pk == 0 {
 		s.Fail("Expecting an ID.")
 	}
 
-	var item1Chk OptionType
-	err = optionTypes.Find(db.Cond{"id": record.ID()}).One(&item1Chk)
+	var stored OptionType
+	err = optionTypes.Find(db.Cond{"id": record.ID()}).One(&stored)
 	s.NoError(err)
 
-	s.Equal(2, len(item1Chk.Tags))
-	s.Equal("aah", item1Chk.Tags[0])
-	s.Equal("a", item1Chk.Settings.Name)
-	s.Equal(int64(123), item1Chk.Settings.Num)
+	s.Equal(2, len(stored.Tags))
+	s.Equal("aah", stored.Tags[0])
+	s.Equal("a", stored.Settings.Name)
+	s.Equal(int64(123), stored.Settings.Num)
+
+	// Compare raw bytes to the engine's own JSONB serialization.
+	row, err := sess.SQL().QueryRow(
+		`SELECT settings, settings::text FROM option_types WHERE id = ?`,
+		record.ID(),
+	)
+	s.Require().NoError(err)
+
+	var raw []byte
+	var text string
+	s.Require().NoError(row.Scan(&cockroachdb.JSONB{Data: &raw}, &text))
+	s.Equal(text, string(raw))
+	s.JSONEq(`{"name": "a", "num": 123}`, string(raw))
 }
 
 func (s *AdapterTests) SkipTestSchemaCollection() {
@@ -1054,7 +1067,7 @@ func (s *AdapterTests) TestStringAndInt64Array() {
 		Strings  cockroachdb.StringArray `db:"strings"`
 	}
 
-	tt := []arrayType{
+	cases := []arrayType{
 		// Test nil arrays.
 		arrayType{
 			ID:       1,
@@ -1077,7 +1090,7 @@ func (s *AdapterTests) TestStringAndInt64Array() {
 		},
 	}
 
-	for _, item := range tt {
+	for _, item := range cases {
 		record, err := arrayTypes.Insert(item)
 		s.NoError(err)
 
@@ -1093,6 +1106,25 @@ func (s *AdapterTests) TestStringAndInt64Array() {
 
 		s.Equal(item, itemCheck)
 	}
+
+	s.Run("floating point and boolean arrays", func() {
+		floats64 := cockroachdb.Float64Array{1.5, -2.25}
+		floats32 := cockroachdb.Float32Array{1.5, -2.25}
+		booleans := cockroachdb.BoolArray{true, false}
+
+		var got64 cockroachdb.Float64Array
+		var got32 cockroachdb.Float32Array
+		var gotBool cockroachdb.BoolArray
+		err := driver.QueryRow(
+			`SELECT $1::double precision[], $2::double precision[], $3::boolean[]`,
+			floats64, floats32, booleans,
+		).Scan(&got64, &got32, &gotBool)
+		s.Require().NoError(err)
+
+		s.Equal(floats64, got64)
+		s.Equal(floats32, got32)
+		s.Equal(booleans, gotBool)
+	})
 }
 
 func (s *AdapterTests) Test_Issue210() {

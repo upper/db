@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	db "github.com/upper/db/v4"
-	mongodrv "go.mongodb.org/mongo-driver/mongo"
+	mongodrv "go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/upper/db/v4/adapter/mongo"
 )

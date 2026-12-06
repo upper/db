@@ -22,6 +22,7 @@
 package mongo
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -98,5 +99,19 @@ func TestParseConnectionURL(t *testing.T) {
 		const s = "http://example.org"
 		_, err := ParseURL(s)
 		require.Error(t, err)
+	}
+}
+
+func TestOpenRejectsLegacyWriteConcernTimeout(t *testing.T) {
+	for _, option := range []string{"wTimeoutMS", "wTimeout", "WTIMEOUTMS", "wTiMeOuT"} {
+		t.Run(option, func(t *testing.T) {
+			conn, err := ParseURL("mongodb://127.0.0.1:1/upper_db?" + option + "=1000&serverSelectionTimeoutMS=10")
+			require.NoError(t, err)
+
+			session, err := Open(conn)
+			require.Nil(t, session)
+			require.ErrorContains(t, err, "does not support the "+strconv.Quote(option)+" connection option")
+			require.ErrorContains(t, err, "Remove it from the MongoDB URI")
+		})
 	}
 }
