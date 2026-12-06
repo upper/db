@@ -13,7 +13,16 @@ import (
 
 func TestIntegration(t *testing.T) {
 	testsuite.RunIntegration(t, "cockroachdb", func(c testsuite.Connection) (testsuite.Helper, suite.TestingSuite) {
-		h := NewHelper(cockroachdb.ConnectionURL{Database: c.Database, User: c.User, Password: c.Password, Host: net.JoinHostPort(c.Host, c.Port), Options: map[string]string{"timezone": testsuite.TimeZone}})
+		h := NewHelper(cockroachdb.ConnectionURL{
+			Database: c.Database,
+			User:     c.User,
+			Password: c.Password,
+			Host:     net.JoinHostPort(c.Host, c.Port),
+			Options: map[string]string{
+				"timezone": testsuite.TimeZone,
+				"sslmode":  "disable",
+			},
+		})
 		return h, &AdapterTests{Helper: h, Suite: testsuite.Suite{Helper: h}}
 	})
 }

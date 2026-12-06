@@ -27,21 +27,23 @@ package mongo
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
 
 	db "github.com/upper/db/v4"
-	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // Adapter holds the name of the mongodb adapter.
 const Adapter = `mongo`
 
-var connTimeout = time.Second * 5
+// ErrUnacknowledgedWrite means MongoDB did not acknowledge a write with w=0.
+var ErrUnacknowledgedWrite = errors.New("unacknowledged write")
 
 // Source represents a MongoDB database.
 type Source struct {
@@ -56,6 +58,8 @@ type Source struct {
 	version       []int
 	collections   map[string]*Collection
 	collectionsMu sync.Mutex
+
+	unacknowledgedWrites bool
 }
 
 type mongoAdapter struct {
@@ -69,7 +73,7 @@ func init() {
 	db.RegisterAdapter(Adapter, db.Adapter(&mongoAdapter{}))
 }
 
-// Open stablishes a new connection to a SQL server.
+// Open establishes a new connection to MongoDB.
 func Open(connURL db.ConnectionURL) (db.Session, error) {
 	ctx := context.Background()
 	settings := db.NewSettings()
@@ -124,8 +128,40 @@ func (s *Source) Name() string {
 
 // Open attempts to connect to the database.
 func (s *Source) Open(connURL db.ConnectionURL) error {
+	mongoURL, ok := connURL.(ConnectionURL)
+	if !ok {
+		return fmt.Errorf("expected mongo.ConnectionURL, got %T", connURL)
+	}
+
+	for option := range mongoURL.Options {
+		switch strings.ToLower(option) {
+		case "wtimeoutms", "wtimeout":
+			return fmt.Errorf("MongoDB Go Driver v2 does not support the %q connection option. Remove it from the MongoDB URI", option)
+		}
+	}
+
+	opts := options.Client().ApplyURI(mongoURL.String()).SetBSONOptions(&options.BSONOptions{
+		// Keep v1 decoding for callers who use string fields for ObjectIDs.
+		ObjectIDAsHexString: true,
+	})
+	client, err := mongo.Connect(opts)
+	if err != nil {
+		return fmt.Errorf("mongo.Connect: %w", err)
+	}
+
+	if err := client.Ping(context.Background(), nil); err != nil {
+		// Open owns the client until Ping succeeds.
+		_ = client.Disconnect(context.Background())
+		return fmt.Errorf("Ping: %w", err)
+	}
+
+	// Keep the current connection intact until the replacement has passed Ping.
 	s.connURL = connURL
-	return s.open()
+	s.session = client
+	s.unacknowledgedWrites = !opts.WriteConcern.Acknowledged()
+	s.collections = map[string]*Collection{}
+	s.database = client.Database(mongoURL.Database)
+	return nil
 }
 
 // Clone returns a cloned db.Session session.
@@ -133,13 +169,11 @@ func (s *Source) Clone() (db.Session, error) {
 	clone := &Source{
 		Settings: db.NewSettings(),
 
-		name:        s.name,
-		connURL:     s.connURL,
-		version:     s.version,
-		collections: map[string]*Collection{},
+		name:    s.name,
+		version: s.version,
 	}
 
-	if err := clone.open(); err != nil {
+	if err := clone.Open(s.connURL); err != nil {
 		return nil, err
 	}
 
@@ -161,31 +195,6 @@ func (s *Source) Reset() {
 
 func (s *Source) Driver() interface{} {
 	return s.session
-}
-
-func (s *Source) open() error {
-	var err error
-
-	ctx, cancel := context.WithTimeout(context.Background(), connTimeout)
-	defer cancel()
-
-	opts := []*options.ClientOptions{
-		options.Client().ApplyURI(s.connURL.String()),
-	}
-
-	if s.session, err = mongo.Connect(ctx, opts...); err != nil {
-		return fmt.Errorf("mongo.Connect: %w", err)
-	}
-
-	s.collections = map[string]*Collection{}
-	s.database = s.session.Database(s.connURL.(ConnectionURL).Database)
-
-	// ping
-	if err = s.Ping(); err != nil {
-		return fmt.Errorf("Ping: %w", err)
-	}
-
-	return nil
 }
 
 // Close terminates the current database session.
@@ -244,6 +253,8 @@ func (s *Source) WithContext(ctx context.Context) db.Session {
 		session:  s.session,
 		database: s.database,
 		version:  s.version,
+
+		unacknowledgedWrites: s.unacknowledgedWrites,
 	}
 }
 

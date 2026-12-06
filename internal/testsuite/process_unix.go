@@ -17,6 +17,7 @@ func runProvisionCommand(cmd *exec.Cmd) error {
 	if err := prepareChildReaping(); err != nil {
 		return err
 	}
+
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
 		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
@@ -25,11 +26,14 @@ func runProvisionCommand(cmd *exec.Cmd) error {
 		}
 		return err
 	}
+
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+
 	waitErr := cmd.Wait() // joins the group leader, including the cancellation path
 	deadline := time.Now().Add(3 * time.Second)
+
 	for {
 		// The leader was joined above. Reap only adopted children in this exact
 		// invocation group; never Wait(-1), which could consume another command.
@@ -40,6 +44,7 @@ func runProvisionCommand(cmd *exec.Cmd) error {
 				break
 			}
 		}
+
 		err := syscall.Kill(-cmd.Process.Pid, 0)
 		if errors.Is(err, syscall.ESRCH) {
 			return waitErr
@@ -47,6 +52,7 @@ func runProvisionCommand(cmd *exec.Cmd) error {
 		if err != nil {
 			return errors.Join(waitErr, errProcessGroupLive, err)
 		}
+
 		// Also stop a worker forked while cancellation was being delivered.
 		if err = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
 			return errors.Join(waitErr, errProcessGroupLive, err)

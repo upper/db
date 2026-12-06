@@ -65,9 +65,13 @@ func (j *JSONB) Scan(src interface{}) error {
 	if j.Data == nil {
 		return nil
 	}
+
 	if src == nil {
-		dv := reflect.Indirect(reflect.ValueOf(j.Data))
-		dv.Set(reflect.Zero(dv.Type()))
+		dst := reflect.ValueOf(j.Data)
+		if dst.Kind() != reflect.Pointer || dst.IsNil() {
+			return &json.InvalidUnmarshalError{Type: dst.Type()}
+		}
+		dst.Elem().SetZero()
 		return nil
 	}
 
@@ -76,10 +80,12 @@ func (j *JSONB) Scan(src interface{}) error {
 		return errors.New("Scan source was not []bytes")
 	}
 
-	if err := json.Unmarshal(b, j.Data); err != nil {
-		return err
+	// database/sql may reuse the source buffer after Scan returns.
+	if dst, ok := j.Data.(*[]byte); ok && dst != nil && json.Valid(b) {
+		*dst = bytes.Clone(b)
+		return nil
 	}
-	return nil
+	return json.Unmarshal(b, j.Data)
 }
 
 // Value satisfies the driver.Valuer interface.
