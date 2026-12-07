@@ -1,0 +1,94 @@
+# Changelog
+
+This file lists notable changes to upper/db, starting with v4.19.0. For older
+releases, see the [GitHub releases](https://github.com/upper/db/releases).
+
+## v4.19.1 - 2026-12-06
+
+### Added
+
+- This changelog, with detailed upgrade notes for v4.19.0.
+
+No code changes.
+
+## v4.19.0 - 2026-12-05
+
+This release requires Go 1.25 or newer and moves three adapters to new
+drivers. Read the breaking changes below before you upgrade.
+
+### Breaking changes
+
+#### Go 1.25 or newer
+
+`go.mod` declares `go 1.25.0`. Builds with Go 1.24 or older fail. CI tests
+Go 1.25 and 1.26.
+
+#### MongoDB: driver v2
+
+The MongoDB adapter uses `go.mongodb.org/mongo-driver/v2` v2.10.1 and needs
+MongoDB Server 4.4 or newer.
+
+| Where you use the driver | What to change |
+| --- | --- |
+| `session.Driver()` | Assert `*mongo.Client` from `go.mongodb.org/mongo-driver/v2/mongo`. |
+| Inserts, updates, decoded results and `db.Cond` values | Import BSON types from `go.mongodb.org/mongo-driver/v2/bson`. |
+| `InsertResult.ID()` and `primitive.ObjectID` fields | Use `bson.ObjectID`, `bson.NewObjectID` and `bson.ObjectIDFromHex`. |
+| Driver error types and sentinels | Use the v2 equivalents. For unacknowledged writes, use `mongo.ErrUnacknowledgedWrite` from `github.com/upper/db/v4/adapter/mongo`. |
+
+- A nested document decoded into an `any` value inside `bson.M` or
+  `map[string]any` arrives as `bson.D`. Update type assertions on nested
+  maps, or decode into structs with typed fields. ObjectIDs still decode to
+  hexadecimal strings for `string` fields.
+- The adapter rejects connection URLs that contain `wTimeoutMS` or its alias
+  `wTimeout`, because driver v2 removed both options. Remove them. If you need
+  an operation-wide deadline, review `timeoutMS` separately: it also covers
+  other phases of an operation.
+
+See the [MongoDB driver v2 migration guide](adapter/mongo/driver-v2.md).
+
+#### SQL Server: Microsoft go-mssqldb
+
+The SQL Server adapter uses `github.com/microsoft/go-mssqldb` v1.12.0 instead
+of `github.com/denisenkom/go-mssqldb`.
+
+- Replace direct imports of `github.com/denisenkom/go-mssqldb` with
+  `github.com/microsoft/go-mssqldb`. Check your transitive imports too. Both
+  drivers register `mssql` and `sqlserver` with `database/sql`, so a program
+  that loads both panics during package initialization.
+- Point type assertions and `errors.As` targets at the Microsoft package, for
+  example `mssql.Error`. Use the SQL Server error number for checks in code,
+  because formatted messages can include several server messages.
+- Queries keep their `?` placeholders. Connection URLs do not change.
+- Connections that the adapter opens keep the previous encoding for built-in
+  numeric types. A `*sql.DB` or `*sql.Tx` that you pass to `mssql.New` or
+  `mssql.NewTx` follows its own driver's behavior. The Microsoft driver binds
+  `int8` as unsigned `tinyint`, so use `int16` for parameters that can be
+  negative.
+- Inside `(*sql.Conn).Raw` on an adapter-opened connection, the callback
+  receives a wrapper. Assert `interface{ Unwrap() *mssqldb.Conn }` on it and
+  call `Unwrap` to reach the native connection.
+
+See the [SQL Server driver migration guide](adapter/mssql/driver-migration.md).
+
+#### PostgreSQL and CockroachDB: pgx v5 types
+
+The custom types in both adapters, such as `JSONB`, `JSONBMap`, `JSONBArray`,
+`Bytea` and the array types, are implemented with
+`github.com/jackc/pgx/v5/pgtype`. Their exported names and methods do not
+change.
+
+`github.com/jackc/pgtype` and `github.com/jackc/pgx/v4` are no longer
+dependencies of upper/db. If your code imports either package, require it in
+your own `go.mod`, for example with `go get`.
+
+### Fixed
+
+- Raw JSONB scanning works when you build with the `pq` tag to use `lib/pq`.
+
+### Dependencies
+
+- `github.com/jackc/pgx/v5` v5.13.0
+- `github.com/lib/pq` v1.12.3
+- `github.com/go-sql-driver/mysql` v1.10.2
+- `github.com/mattn/go-sqlite3` v1.14.53
+- `modernc.org/ql` v1.8.0
