@@ -94,6 +94,7 @@ func (*database) StatementExec(sess sqladapter.Session, ctx context.Context, que
 	if err != nil {
 		return nil, err
 	}
+	defer sqlTx.Rollback()
 
 	if res, err = compat.ExecContext(sqlTx, ctx, query, args); err != nil {
 		return nil, err

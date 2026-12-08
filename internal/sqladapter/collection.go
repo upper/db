@@ -187,6 +187,7 @@ func (c *collectionWithSession) InsertReturning(item interface{}) error {
 			return err
 		}
 		defer tx.Close()
+		defer tx.Transaction().Rollback()
 	}
 
 	// Allocate a clone of item.
@@ -201,11 +202,10 @@ func (c *collectionWithSession) InsertReturning(item interface{}) error {
 	var newItemRes db.Result
 	id, err := col.Insert(item)
 	if err != nil {
-		goto cancel
+		return err
 	}
 	if id == nil {
-		err = fmt.Errorf("InsertReturning: Could not get a valid ID after inserting. Does the %q table have a primary key?", c.Name())
-		goto cancel
+		return fmt.Errorf("InsertReturning: Could not get a valid ID after inserting. Does the %q table have a primary key?", c.Name())
 	}
 
 	if len(pks) > 1 {
@@ -219,7 +219,7 @@ func (c *collectionWithSession) InsertReturning(item interface{}) error {
 	// Fetch the row that was just interted into newItem
 	err = newItemRes.One(newItem)
 	if err != nil {
-		goto cancel
+		return err
 	}
 
 	switch reflect.ValueOf(newItem).Elem().Kind() {
@@ -239,8 +239,7 @@ func (c *collectionWithSession) InsertReturning(item interface{}) error {
 			itemV.SetMapIndex(keyV, newItemV.MapIndex(keyV))
 		}
 	default:
-		err = fmt.Errorf("InsertReturning: expecting a pointer to map or struct, got %T", newItem)
-		goto cancel
+		return fmt.Errorf("InsertReturning: expecting a pointer to map or struct, got %T", newItem)
 	}
 
 	if !isTransaction {
@@ -249,18 +248,7 @@ func (c *collectionWithSession) InsertReturning(item interface{}) error {
 		return tx.Commit()
 	}
 
-	return err
-
-cancel:
-	// This goto label should only be used when we got an error within a
-	// transaction and we don't want to continue.
-
-	if !isTransaction {
-		// This is only executed if t.Session() was **not** a transaction and if
-		// sess was created with sess.NewTransaction().
-		_ = tx.Rollback()
-	}
-	return err
+	return nil
 }
 
 func (c *collectionWithSession) UpdateReturning(item interface{}) error {
@@ -294,6 +282,7 @@ func (c *collectionWithSession) UpdateReturning(item interface{}) error {
 			return err
 		}
 		defer tx.Close()
+		defer tx.Transaction().Rollback()
 	}
 
 	// Allocate a clone of item.
@@ -311,11 +300,11 @@ func (c *collectionWithSession) UpdateReturning(item interface{}) error {
 
 	err = col.Find(conds).Update(item)
 	if err != nil {
-		goto cancel
+		return err
 	}
 
 	if err = col.Find(conds).One(defaultItem); err != nil {
-		goto cancel
+		return err
 	}
 
 	switch reflect.ValueOf(defaultItem).Elem().Kind() {
@@ -343,18 +332,7 @@ func (c *collectionWithSession) UpdateReturning(item interface{}) error {
 		// sess was created with sess.NewTransaction().
 		return tx.Commit()
 	}
-	return err
-
-cancel:
-	// This goto label should only be used when we got an error within a
-	// transaction and we don't want to continue.
-
-	if !isTransaction {
-		// This is only executed if t.Session() was **not** a transaction and if
-		// sess was created with sess.NewTransaction().
-		_ = tx.Rollback()
-	}
-	return err
+	return nil
 }
 
 func (c *collectionWithSession) Truncate() error {
