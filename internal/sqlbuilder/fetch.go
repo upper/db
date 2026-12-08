@@ -54,7 +54,7 @@ func fetchRow(iter *iterator, dst interface{}) error {
 
 	dstv := reflect.ValueOf(dst)
 
-	if dstv.IsNil() || dstv.Kind() != reflect.Ptr {
+	if !dstv.IsValid() || dstv.Kind() != reflect.Ptr || dstv.IsNil() {
 		return ErrExpectingPointer
 	}
 
@@ -95,22 +95,18 @@ func fetchRow(iter *iterator, dst interface{}) error {
 func fetchRows(iter *iterator, dst interface{}) error {
 	var err error
 	rows := iter.cursor
-	defer rows.Close()
 
 	// Destination.
 	dstv := reflect.ValueOf(dst)
 
-	if dstv.IsNil() || dstv.Kind() != reflect.Ptr {
+	if !dstv.IsValid() || dstv.Kind() != reflect.Ptr || dstv.IsNil() {
 		return ErrExpectingPointer
 	}
 
 	if dstv.Elem().Kind() != reflect.Slice {
 		return ErrExpectingSlicePointer
 	}
-
-	if dstv.Kind() != reflect.Ptr || dstv.Elem().Kind() != reflect.Slice || dstv.IsNil() {
-		return ErrExpectingSliceMapStruct
-	}
+	defer rows.Close()
 
 	var columns []string
 	if columns, err = rows.Columns(); err != nil {

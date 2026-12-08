@@ -3,6 +3,33 @@
 This file lists notable changes to upper/db, starting with v4.19.0. For older
 releases, see the [GitHub releases](https://github.com/upper/db/releases).
 
+## v4.19.2 - 2026-12-08
+
+The public Go interfaces, method signatures, and module dependencies are
+unchanged from v4.19.1.
+
+### Changed
+
+- `TxContext` uses the context you pass. `Tx`, and collection helpers that
+  start a transaction, use the session context set by `WithContext`. The
+  context applies while waiting for a connection, during retries, and
+  throughout the transaction. If the context ends before
+  a successful callback can commit, the transaction rolls back and `Tx` or
+  `TxContext` returns the context error. Choose a deadline that covers the
+  entire transaction. Return from the callback to let the library commit or
+  roll back. An error returned by the callback is preserved.
+
+### Fixed
+
+- An independent SQL pool can start a transaction while another pool waits
+  for a connection. Sessions that share a pool still take turns.
+- Library-owned transactions roll back when a callback panics or a QL
+  statement fails. Collection helpers also clean up transactions they start.
+  The caller retains control of transactions it supplies.
+- SQL `One` and `All` return an error for invalid scan destinations such as
+  untyped `nil` or a struct passed by value. Pass a pointer to the result
+  for `One` and a pointer to a slice for `All`.
+
 ## v4.19.1 - 2026-12-06
 
 ### Added

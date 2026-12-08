@@ -140,8 +140,8 @@ type Session interface {
 
 	Delete(db.Record) error
 
-	// WaitForConnection attempts to run the given connection function a fixed
-	// number of times before failing.
+	// WaitForConnection runs the given connection function with bounded
+	// retries for too-many-clients errors.
 	WaitForConnection(func() error) error
 
 	// BindDB sets the *sql.DB the session will use.
@@ -234,6 +234,8 @@ type session struct {
 	sqlDB *sql.DB
 	sqlTx *sql.Tx
 
+	openingGate acquisitionGate
+
 	sessID uint64
 	txID   uint64
 
@@ -309,20 +311,29 @@ func (sess *sessionWithContext) NewTransaction(ctx context.Context, opts *sql.Tx
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	clone, err := sess.NewClone(sess.adapter, false)
 	if err != nil {
 		return nil, err
 	}
 
+	pool := clone.DB()
 	connFn := func() error {
-		sqlTx, err := compat.BeginTx(clone.DB(), clone.Context(), opts)
-		if err == nil {
-			return clone.BindTx(ctx, sqlTx)
+		sqlTx, err := compat.BeginTx(pool, ctx, opts)
+		if err != nil {
+			return err
 		}
-		return err
+		if err := ctx.Err(); err != nil {
+			_ = sqlTx.Rollback()
+			return err
+		}
+		return clone.BindTx(ctx, sqlTx)
 	}
 
-	if err := clone.WaitForConnection(connFn); err != nil {
+	if err := sess.waitForPoolConnection(ctx, pool, connFn); err != nil {
 		return nil, err
 	}
 
@@ -364,7 +375,7 @@ func (sess *sessionWithContext) Open() error {
 		return nil
 	}
 
-	if err := sess.WaitForConnection(connFn); err != nil {
+	if err := sess.waitForConnection(context.Background(), &sess.openingGate, connFn); err != nil {
 		return err
 	}
 
@@ -959,45 +970,71 @@ func (sess *sessionWithContext) prepareStatement(ctx context.Context, stmt *exql
 	return p, p.query, args, nil
 }
 
-var waitForConnMu sync.Mutex
-
-// WaitForConnection tries to execute the given connectFn function, if
-// connectFn returns an error, then WaitForConnection will keep trying until
-// connectFn returns nil. Maximum waiting time is 5s after having acquired the
-// lock.
+// WaitForConnection serializes attempts on the same pool. The database/sql
+// pool limits control the number of open connections. The five-second retry
+// budget starts after acquiring the gate and cannot interrupt a callback.
 func (sess *sessionWithContext) WaitForConnection(connectFn func() error) error {
-	// This lock ensures first-come, first-served and prevents opening too many
-	// file descriptors.
-	waitForConnMu.Lock()
-	defer waitForConnMu.Unlock()
+	return sess.waitForPoolConnection(context.Background(), sess.DB(), connectFn)
+}
+
+func (sess *sessionWithContext) waitForPoolConnection(ctx context.Context, pool *sql.DB, connectFn func() error) error {
+	if pool == nil {
+		return sess.waitForConnection(ctx, &sess.openingGate, connectFn)
+	}
+
+	gate := acquirePoolGate(pool)
+	defer releasePoolGate(pool, gate)
+	return sess.waitForConnection(ctx, &gate.acquisitionGate, connectFn)
+}
+
+func (sess *sessionWithContext) waitForConnection(ctx context.Context, gate *acquisitionGate, connectFn func() error) error {
+	release, err := gate.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 
 	// Minimum waiting time.
 	waitTime := time.Millisecond * 10
 
-	// Waitig 5 seconds for a successful connection.
+	// Keep trying for up to five seconds.
 	for timeStart := time.Now(); time.Since(timeStart) < time.Second*5; {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		err := connectFn()
 		if err == nil {
-			return nil // Connected!
+			return nil
 		}
-
-		// Only attempt to reconnect if the error is too many clients.
-		if sess.Err(err) == db.ErrTooManyClients {
-			// Sleep and try again if, and only if, the server replied with a "too
-			// many clients" error.
-			time.Sleep(waitTime)
-			if waitTime < time.Millisecond*500 {
-				// Wait a bit more next time.
-				waitTime = waitTime * 2
-			}
-			continue
+		// Treat a failed acquisition as cancelled when its context has ended.
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
 		}
-
-		// Return any other error immediately.
-		return err
+		if sess.Err(err) != db.ErrTooManyClients {
+			return err
+		}
+		if err := waitForRetry(ctx, waitTime); err != nil {
+			return err
+		}
+		if waitTime < time.Millisecond*500 {
+			waitTime *= 2
+		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return db.ErrGivingUpTryingToConnect
+}
+
+func waitForRetry(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+	return ctx.Err()
 }
 
 // ReplaceWithDollarSign turns a SQL statament with '?' placeholders into
@@ -1061,20 +1098,35 @@ func newBaseTxID() uint64 {
 
 // TxContext creates a transaction context and runs fn within it.
 func TxContext(ctx context.Context, sess db.Session, fn func(tx db.Session) error, opts *sql.TxOptions) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
 	txFn := func(sess db.Session) error {
 		tx, err := sess.(Session).NewTransaction(ctx, opts)
 		if err != nil {
 			return err
 		}
 		defer tx.Close()
+		// Capture the owned transaction before the callback can close its wrapper.
+		defer tx.Transaction().Rollback()
 
 		if err := fn(tx); err != nil {
-			if rollbackErr := tx.Rollback(); rollbackErr != nil {
+			// database/sql may have already rolled back a cancelled transaction.
+			if rollbackErr := tx.Rollback(); rollbackErr != nil &&
+				(rollbackErr != sql.ErrTxDone || ctx.Err() == nil) {
 				return fmt.Errorf("%v: %w", rollbackErr, err)
 			}
 			return err
 		}
-		return tx.Commit()
+
+		commitErr := tx.Commit()
+		if commitErr == sql.ErrTxDone {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+		}
+		return commitErr
 	}
 
 	retryTime := retryTransactionWaitTime
@@ -1086,7 +1138,9 @@ func TxContext(ctx context.Context, sess db.Session, fn func(tx db.Session) erro
 			return nil
 		}
 		if errors.Is(txErr, db.ErrTransactionAborted) {
-			time.Sleep(retryTime)
+			if err := waitForRetry(ctx, retryTime); err != nil {
+				return err
+			}
 
 			retryTime = retryTime * 2
 			if retryTime > retryTransactionMaxWaitTime {
