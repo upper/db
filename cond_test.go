@@ -49,3 +49,19 @@ func TestCond(t *testing.T) {
 		assert.False(t, a.Empty())
 	})
 }
+
+func TestOrOwnsArgumentSlice(t *testing.T) {
+	for name, build := range map[string]func(...LogicalExpr) *OrExpr{
+		"one call": Or,
+		"in steps": Or().Or,
+	} {
+		t.Run(name, func(t *testing.T) {
+			first := Cond{"id": 1}
+			input := []LogicalExpr{first}
+			group := build(input...)
+			assert.Equal(t, first, input[0])
+			input[0] = Cond{"id": 2}
+			assert.Equal(t, []LogicalExpr{first}, group.Expressions()[0].Expressions())
+		})
+	}
+}

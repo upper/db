@@ -31,15 +31,26 @@ const defaultCapacity = 128
 
 // Cache holds a map of volatile key -> values.
 type Cache struct {
+	*keyCache[uint64]
+}
+
+// StringCache stores values under exact string keys.
+type StringCache = keyCache[string]
+
+func NewStringCache() *StringCache {
+	return newKeyCache[string](defaultCapacity)
+}
+
+type keyCache[K comparable] struct {
 	mu sync.RWMutex
 
 	keys     *list.List
-	items    map[uint64]*list.Element
+	items    map[K]*list.Element
 	capacity int
 }
 
-type cacheItem struct {
-	key   uint64
+type cacheItem[K comparable] struct {
+	key   K
 	value interface{}
 }
 
@@ -50,12 +61,13 @@ func NewCacheWithCapacity(capacity int) (*Cache, error) {
 		return nil, errors.New("Capacity must be greater than zero.")
 	}
 
-	c := &Cache{
-		capacity: capacity,
-	}
+	return &Cache{newKeyCache[uint64](capacity)}, nil
+}
 
+func newKeyCache[K comparable](capacity int) *keyCache[K] {
+	c := &keyCache[K]{capacity: capacity}
 	c.init()
-	return c, nil
+	return c
 }
 
 // NewCache initializes a new caching space with default settings.
@@ -69,8 +81,8 @@ func NewCache() *Cache {
 	return c
 }
 
-func (c *Cache) init() {
-	c.items = make(map[uint64]*list.Element)
+func (c *keyCache[K]) init() {
+	c.items = make(map[K]*list.Element)
 	c.keys = list.New()
 }
 
@@ -88,12 +100,16 @@ func (c *Cache) Read(h Hashable) (string, bool) {
 // ReadRaw attempts to retrieve a cached value as an interface{}, if the value
 // does not exists returns nil and false.
 func (c *Cache) ReadRaw(h Hashable) (interface{}, bool) {
+	return c.ReadKey(h.Hash())
+}
+
+func (c *keyCache[K]) ReadKey(key K) (interface{}, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	item, ok := c.items[h.Hash()]
+	item, ok := c.items[key]
 	if ok {
-		return item.Value.(*cacheItem).value, true
+		return item.Value.(*cacheItem[K]).value, true
 	}
 
 	return nil, false
@@ -101,21 +117,23 @@ func (c *Cache) ReadRaw(h Hashable) (interface{}, bool) {
 
 // Write stores a value in memory. If the value already exists its overwritten.
 func (c *Cache) Write(h Hashable, value interface{}) {
+	c.WriteKey(h.Hash(), value)
+}
+
+func (c *keyCache[K]) WriteKey(key K, value interface{}) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	key := h.Hash()
-
 	if item, ok := c.items[key]; ok {
-		item.Value.(*cacheItem).value = value
+		item.Value.(*cacheItem[K]).value = value
 		c.keys.MoveToFront(item)
 		return
 	}
 
-	c.items[key] = c.keys.PushFront(&cacheItem{key, value})
+	c.items[key] = c.keys.PushFront(&cacheItem[K]{key, value})
 
 	for c.keys.Len() > c.capacity {
-		item := c.keys.Remove(c.keys.Back()).(*cacheItem)
+		item := c.keys.Remove(c.keys.Back()).(*cacheItem[K])
 		delete(c.items, item.key)
 
 		if evictor, hasOnEvict := item.value.(HasOnEvict); hasOnEvict {
@@ -126,12 +144,12 @@ func (c *Cache) Write(h Hashable, value interface{}) {
 
 // Clear generates a new memory space, leaving the old memory unreferenced, so
 // it can be claimed by the garbage collector.
-func (c *Cache) Clear() {
+func (c *keyCache[K]) Clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	for _, item := range c.items {
-		if p, ok := item.Value.(*cacheItem).value.(HasOnEvict); ok {
+		if p, ok := item.Value.(*cacheItem[K]).value.(HasOnEvict); ok {
 			p.OnEvict()
 		}
 	}

@@ -76,13 +76,15 @@ type Session interface {
 	// Tx creates a transaction block on the default database context and passes
 	// it to the function fn. If fn returns no error the transaction is commited,
 	// else the transaction is rolled back. After being commited or rolled back
-	// the transaction is closed automatically.
+	// the transaction is closed automatically. SQL sessions return
+	// ErrAlreadyWithinTransaction if called from an active transaction.
 	Tx(fn func(sess Session) error) error
 
 	// TxContext creates a transaction block on the given context and passes it to
 	// the function fn. If fn returns no error the transaction is commited, else
 	// the transaction is rolled back. After being commited or rolled back the
-	// transaction is closed automatically.
+	// transaction is closed automatically. SQL sessions return
+	// ErrAlreadyWithinTransaction if called from an active transaction.
 	TxContext(ctx context.Context, fn func(sess Session) error, opts *sql.TxOptions) error
 
 	// Context returns the context used as default for queries on this session
