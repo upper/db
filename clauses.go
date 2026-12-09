@@ -471,19 +471,22 @@ type ResultMapper interface {
 // BatchInserter provides an interface to do massive insertions in batches.
 type BatchInserter interface {
 	// Values pushes column values to be inserted as part of the batch.
+	// It discards input after a terminal batch error.
 	Values(...interface{}) BatchInserter
 
 	// NextResult dumps the next slice of results to dst, which can mean having
-	// the IDs of all inserted elements in the batch.
+	// the IDs of all inserted elements in the batch. It returns false when
+	// there are no more results or a terminal batch error occurs.
 	NextResult(dst interface{}) bool
 
 	// Done signals that no more elements are going to be added.
 	Done()
 
-	// Wait blocks until the whole batch is executed.
+	// Wait blocks until the whole batch is executed or the first error occurs.
+	// On error it returns immediately, even if the producer has yet to call Done.
 	Wait() error
 
-	// Err returns the last error that happened while executing the batch (or nil
-	// if no error happened).
+	// Err returns the first error that occurred while executing the batch, or nil
+	// if no error occurred.
 	Err() error
 }

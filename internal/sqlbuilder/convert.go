@@ -121,22 +121,12 @@ func toInterfaceArguments(value interface{}) (args []interface{}, isSlice bool) 
 	return []interface{}{value}, false
 }
 
-// toColumnsValuesAndArguments maps the given columnNames and columnValues into
-// expr's Columns and Values, it also extracts and returns query arguments.
-func toColumnsValuesAndArguments(columnNames []string, columnValues []interface{}) (*exql.Columns, *exql.Values, []interface{}, error) {
-	var arguments []interface{}
-
-	columns := new(exql.Columns)
-
-	columns.Columns = make([]exql.Fragment, 0, len(columnNames))
-	for i := range columnNames {
-		columns.Columns = append(columns.Columns, exql.ColumnWithName(columnNames[i]))
+// toMappedValuesAndArguments builds a value group and extracts its arguments.
+func toMappedValuesAndArguments(columnValues []interface{}) (*exql.Values, []interface{}) {
+	values := &exql.Values{
+		Values: make([]exql.Fragment, 0, len(columnValues)),
 	}
-
-	values := new(exql.Values)
-
-	arguments = make([]interface{}, 0, len(columnValues))
-	values.Values = make([]exql.Fragment, 0, len(columnValues))
+	arguments := make([]interface{}, 0, len(columnValues))
 
 	for i := range columnValues {
 		switch v := columnValues[i].(type) {
@@ -155,7 +145,7 @@ func toColumnsValuesAndArguments(columnNames []string, columnValues []interface{
 		}
 	}
 
-	return columns, values, arguments, nil
+	return values, arguments
 }
 
 // Preprocess expands arguments that needs to be expanded and compiles a query

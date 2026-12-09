@@ -3,6 +3,29 @@
 This file lists notable changes to upper/db, starting with v4.19.0. For older
 releases, see the [GitHub releases](https://github.com/upper/db/releases).
 
+## v4.19.4 - 2026-12-09
+
+### Changed
+
+- SQL batch inserts report the first terminal error through `Wait` and
+  `Err`. After that error, `Wait` returns even if the producer has yet to
+  call `Done`, `NextResult` returns false, and `Values` discards further
+  input. Check `Wait` to detect an incomplete batch.
+- SQL statement builders now replay long chains iteratively. Each replay
+  builds fresh statement state from the shared prefix.
+
+### Fixed
+
+- SQL inserts validate each row before execution. Supply the same number
+  of values in each positional row. For maps and structs, use the same
+  column names in every row. If you call `Columns`, its names must match
+  the mapped names even for a single row. Values follow the order in
+  `Columns`. For positional binding, pass the values individually.
+- Replacing an `OrderBy` expression now drops its old bound arguments.
+- For grouped queries, `TotalEntries` counts groups before pagination
+  and `TotalPages` uses that count. If a paginator cannot build its query,
+  its iterator exposes the error through `Err`.
+
 ## v4.19.3 - 2026-12-09
 
 ### Changed

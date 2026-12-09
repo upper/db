@@ -83,6 +83,10 @@ type Template struct {
 
 	ComparisonOperator map[adapter.ComparisonOperator]string
 
+	// IsDerivedColumnNameError identifies errors caused by unnamed or duplicate
+	// output columns in a derived table.
+	IsDerivedColumnNameError func(error) bool
+
 	templateMutex sync.RWMutex
 	templateMap   map[string]*template.Template
 

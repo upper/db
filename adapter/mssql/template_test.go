@@ -3,6 +3,7 @@ package mssql
 import (
 	"testing"
 
+	mssqldb "github.com/microsoft/go-mssqldb"
 	"github.com/stretchr/testify/assert"
 	db "github.com/upper/db/v4"
 	"github.com/upper/db/v4/internal/sqlbuilder"
@@ -243,4 +244,14 @@ func TestTemplateDelete(t *testing.T) {
 		"DELETE FROM [artist] WHERE (id > 5)",
 		b.DeleteFrom("artist").Where("id > 5").String(),
 	)
+}
+
+func TestDerivedColumnNameError(t *testing.T) {
+	assert.True(t, template.IsDerivedColumnNameError(mssqldb.Error{Number: 8155}))
+	assert.True(t, template.IsDerivedColumnNameError(mssqldb.Error{Number: 8156}))
+	assert.True(t, template.IsDerivedColumnNameError(mssqldb.Error{
+		Number: 8180,
+		All:    []mssqldb.Error{{Number: 8155}, {Number: 8180}},
+	}))
+	assert.False(t, template.IsDerivedColumnNameError(mssqldb.Error{Number: 207}))
 }

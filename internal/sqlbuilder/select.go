@@ -116,10 +116,7 @@ type selector struct {
 var _ = immutable.Immutable(&selector{})
 
 func (sel *selector) SQL() *sqlBuilder {
-	if sel.prev == nil {
-		return sel.builder
-	}
-	return sel.prev.SQL()
+	return sel.builder
 }
 
 func (sel *selector) String() string {
@@ -131,7 +128,7 @@ func (sel *selector) String() string {
 }
 
 func (sel *selector) frame(fn func(*selectorQuery) error) *selector {
-	return &selector{prev: sel, fn: fn}
+	return &selector{builder: sel.builder, prev: sel, fn: fn}
 }
 
 func (sel *selector) clone() db.Selector {
@@ -152,13 +149,6 @@ func (sel *selector) From(tables ...interface{}) db.Selector {
 			return nil
 		},
 	)
-}
-
-func (sel *selector) setColumns(columns ...interface{}) db.Selector {
-	return sel.frame(func(sq *selectorQuery) error {
-		sq.columns = nil
-		return sq.pushColumns(columns...)
-	})
 }
 
 func (sel *selector) Columns(columns ...interface{}) db.Selector {
@@ -242,9 +232,9 @@ func (sel *selector) GroupBy(columns ...interface{}) db.Selector {
 func (sel *selector) OrderBy(columns ...interface{}) db.Selector {
 	return sel.frame(func(sq *selectorQuery) error {
 
+		sq.orderByArgs = nil
 		if len(columns) == 1 && columns[0] == nil {
 			sq.orderBy = nil
-			sq.orderByArgs = nil
 			return nil
 		}
 
@@ -384,21 +374,17 @@ func (sel *selector) On(terms ...interface{}) db.Selector {
 }
 
 func (sel *selector) Limit(n int) db.Selector {
+	limit := exql.Limit(max(n, 0))
 	return sel.frame(func(sq *selectorQuery) error {
-		if n < 0 {
-			n = 0
-		}
-		sq.limit = exql.Limit(n)
+		sq.limit = limit
 		return nil
 	})
 }
 
 func (sel *selector) Offset(n int) db.Selector {
+	offset := exql.Offset(max(n, 0))
 	return sel.frame(func(sq *selectorQuery) error {
-		if n < 0 {
-			n = 0
-		}
-		sq.offset = exql.Offset(n)
+		sq.offset = offset
 		return nil
 	})
 }

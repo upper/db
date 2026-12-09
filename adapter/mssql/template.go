@@ -22,6 +22,10 @@
 package mssql
 
 import (
+	"errors"
+	"slices"
+
+	mssqldb "github.com/microsoft/go-mssqldb"
 	"github.com/upper/db/v4/internal/cache"
 	"github.com/upper/db/v4/internal/sqladapter/exql"
 )
@@ -215,4 +219,17 @@ var template = &exql.Template{
 	CountLayout:         adapterSelectCountLayout,
 	GroupByLayout:       adapterGroupByLayout,
 	Cache:               cache.NewCache(),
+
+	IsDerivedColumnNameError: isDerivedColumnNameError,
+}
+
+func isDerivedColumnNameError(err error) bool {
+	var serverErr mssqldb.Error
+	if !errors.As(err, &serverErr) {
+		return false
+	}
+	hasColumnNameError := func(e mssqldb.Error) bool {
+		return e.Number == 8155 || e.Number == 8156
+	}
+	return hasColumnNameError(serverErr) || slices.ContainsFunc(serverErr.All, hasColumnNameError)
 }
