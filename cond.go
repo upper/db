@@ -115,16 +115,6 @@ func (ck condKeys) Swap(i, j int) {
 	ck[i], ck[j] = ck[j], ck[i]
 }
 
-func defaultJoin(in ...adapter.LogicalExpr) []adapter.LogicalExpr {
-	for i := range in {
-		cond, ok := in[i].(Cond)
-		if ok && !cond.Empty() {
-			in[i] = And(cond)
-		}
-	}
-	return in
-}
-
 var (
 	_ = LogicalExpr(Cond{})
 )

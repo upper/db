@@ -30,12 +30,13 @@ type OrExpr struct {
 	*adapter.LogicalExprGroup
 }
 
-// Or adds more expressions to the group.
+// Or adds alternatives to the group. All fields in one Cond must match.
 func (o *OrExpr) Or(orConds ...LogicalExpr) *OrExpr {
 	var fn func(*[]LogicalExpr) error
 	if len(orConds) > 0 {
+		alternatives := orAlternatives(orConds)
 		fn = func(in *[]LogicalExpr) error {
-			*in = append(*in, orConds...)
+			*in = append(*in, alternatives...)
 			return nil
 		}
 	}
@@ -58,7 +59,19 @@ func (o *OrExpr) Empty() bool {
 //		db.Cond{"year": 1987},
 //	)
 func Or(conds ...LogicalExpr) *OrExpr {
-	return &OrExpr{adapter.NewLogicalExprGroup(adapter.LogicalOperatorOr, defaultJoin(conds...)...)}
+	return &OrExpr{adapter.NewLogicalExprGroup(adapter.LogicalOperatorOr, orAlternatives(conds)...)}
+}
+
+// Keep each nonempty Cond together when the OR group is compiled.
+func orAlternatives(conds []LogicalExpr) []LogicalExpr {
+	alternatives := make([]LogicalExpr, len(conds))
+	for i, expr := range conds {
+		if cond, ok := expr.(Cond); ok && !cond.Empty() {
+			expr = And(cond)
+		}
+		alternatives[i] = expr
+	}
+	return alternatives
 }
 
 var _ = adapter.LogicalExpr(&OrExpr{})

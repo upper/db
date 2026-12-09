@@ -192,7 +192,7 @@ func NewTx(adapter AdapterSession, tx *sql.Tx) (Session, error) {
 			adapter:           adapter,
 			cachedPKs:         cache.NewCache(),
 			cachedCollections: cache.NewCache(),
-			cachedStatements:  cache.NewCache(),
+			cachedStatements:  cache.NewStringCache(),
 		},
 		ctx: context.Background(),
 	}
@@ -209,7 +209,7 @@ func NewSession(connURL db.ConnectionURL, adapter AdapterSession) Session {
 			adapter:           adapter,
 			cachedPKs:         cache.NewCache(),
 			cachedCollections: cache.NewCache(),
-			cachedStatements:  cache.NewCache(),
+			cachedStatements:  cache.NewStringCache(),
 		},
 		ctx: context.Background(),
 	}
@@ -241,7 +241,7 @@ type session struct {
 
 	cacheMu           sync.Mutex // guards cachedStatements and cachedCollections
 	cachedPKs         *cache.Cache
-	cachedStatements  *cache.Cache
+	cachedStatements  *cache.StringCache
 	cachedCollections *cache.Cache
 
 	template *exql.Template
@@ -313,6 +313,10 @@ func (sess *sessionWithContext) NewTransaction(ctx context.Context, opts *sql.Tx
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+
+	if sess.IsTransaction() {
+		return nil, db.ErrAlreadyWithinTransaction
 	}
 
 	clone, err := sess.NewClone(sess.adapter, false)
@@ -935,23 +939,16 @@ func (sess *sessionWithContext) prepareStatement(ctx context.Context, stmt *exql
 		return nil, "", nil, db.ErrNotConnected
 	}
 
-	pc, ok := sess.cachedStatements.ReadRaw(stmt)
-	if ok {
-		// The statement was cachesess.
-		ps, err := pc.(*Stmt).Open()
-		if err == nil {
-			_, args, err = sess.compileStatement(stmt, args)
-			if err != nil {
-				return nil, "", nil, err
-			}
-			return ps, ps.query, args, nil
-		}
-	}
-
 	query, args, err := sess.compileStatement(stmt, args)
 	if err != nil {
 		return nil, "", nil, err
 	}
+	if cached, ok := sess.cachedStatements.ReadKey(query); ok {
+		if ps, err := cached.(*Stmt).Open(); err == nil {
+			return ps, query, args, nil
+		}
+	}
+
 	sqlStmt, err := func(query *string) (*sql.Stmt, error) {
 		if tx != nil {
 			return compat.PrepareContext(tx, ctx, *query)
@@ -966,7 +963,7 @@ func (sess *sessionWithContext) prepareStatement(ctx context.Context, stmt *exql
 	if err != nil {
 		return nil, query, args, err
 	}
-	sess.cachedStatements.Write(stmt, p)
+	sess.cachedStatements.WriteKey(query, p)
 	return p, p.query, args, nil
 }
 

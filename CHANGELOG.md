@@ -3,6 +3,25 @@
 This file lists notable changes to upper/db, starting with v4.19.0. For older
 releases, see the [GitHub releases](https://github.com/upper/db/releases).
 
+## v4.19.3 - 2026-12-09
+
+### Changed
+
+- Calling `Tx` or `TxContext` on an active SQL transaction now returns
+  `ErrAlreadyWithinTransaction` before the inner callback runs. Previously,
+  the inner transaction could commit even if the outer transaction rolled back.
+  To share the transaction, pass its session to the helper that does the work.
+
+### Fixed
+
+- Chained `Or` calls now group fields the same way as `db.Or`: all fields in
+  one `db.Cond` must match. To match any one of several fields, pass a
+  separate condition for each alternative.
+- With the prepared-statement cache enabled, queries changed with `Amend`
+  now run the amended SQL. Previously, they could reuse a statement prepared
+  for different SQL. Raw SQL queries with an `IN ?` list now use the correct
+  number of placeholders when the list length changes.
+
 ## v4.19.2 - 2026-12-08
 
 The public Go interfaces, method signatures, and module dependencies are
