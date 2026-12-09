@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/upper/db/v4"
 	"github.com/upper/db/v4/internal/immutable"
@@ -14,7 +16,7 @@ type inserterQuery struct {
 	table          string
 	enqueuedValues [][]interface{}
 	returning      []exql.Fragment
-	columns        []exql.Fragment
+	columns        []string
 	values         []*exql.Values
 	arguments      []interface{}
 	amendFn        func(string) string
@@ -29,44 +31,82 @@ func (iq *inserterQuery) processValues() ([]*exql.Values, []interface{}, error) 
 		mapOptions = &MapOptions{IncludeZeroed: true, IncludeNil: true}
 	}
 
-	for _, enqueuedValue := range iq.enqueuedValues {
-		if len(enqueuedValue) == 1 {
-			// If and only if we passed one argument to Values.
-			ff, vv, err := Map(enqueuedValue[0], mapOptions)
-
+	width := len(iq.columns)
+	for index, row := range iq.enqueuedValues {
+		if len(iq.enqueuedValues) == 1 && width == 0 && len(row) == 1 && row[0] == nil {
+			// A lone nil with no columns requests a default insert.
+			continue
+		}
+		var fields []string
+		if len(row) == 1 && row[0] != nil {
+			names, mapped, err := Map(row[0], mapOptions)
 			if err == nil {
-				// If we didn't have any problem with mapping we can convert it into
-				// columns and values.
-				columns, vals, args, _ := toColumnsValuesAndArguments(ff, vv)
-
-				values, arguments = append(values, vals), append(arguments, args...)
-
-				if len(iq.columns) == 0 {
-					iq.columns = append(iq.columns, columns.Columns...)
-				}
-				continue
-			}
-
-			// The only error we can expect without exiting is this argument not
-			// being a map or struct, in which case we can continue.
-			if !errors.Is(err, ErrExpectingPointerToEitherMapOrStruct) {
+				fields, row = names, mapped
+			} else if !errors.Is(err, ErrExpectingPointerToEitherMapOrStruct) {
 				return nil, nil, err
 			}
 		}
 
-		if len(iq.columns) == 0 || len(enqueuedValue) == len(iq.columns) {
-			arguments = append(arguments, enqueuedValue...)
-
-			l := len(enqueuedValue)
-			placeholders := make([]exql.Fragment, l)
-			for i := 0; i < l; i++ {
-				placeholders[i] = sqlPlaceholder
-			}
-			values = append(values, exql.NewValueGroup(placeholders...))
+		if index == 0 && width == 0 {
+			width = len(row)
 		}
+		if len(row) != width {
+			return nil, nil, fmt.Errorf("insert row %d: got %d values for %d columns", index+1, len(row), width)
+		}
+		if width == 0 && len(iq.enqueuedValues) > 1 {
+			return nil, nil, fmt.Errorf("insert row %d: multi-row inserts require at least one value per row", index+1)
+		}
+
+		if fields != nil {
+			if len(iq.columns) == 0 {
+				iq.columns = fields
+			}
+			ordered, err := alignMappedInsertValues(iq.columns, fields, row)
+			if err != nil {
+				return nil, nil, fmt.Errorf("insert row %d: %w", index+1, err)
+			}
+			group, args := toMappedValuesAndArguments(ordered)
+			values = append(values, group)
+			arguments = append(arguments, args...)
+			continue
+		}
+
+		arguments = append(arguments, row...)
+		placeholders := make([]exql.Fragment, len(row))
+		for i := range placeholders {
+			placeholders[i] = sqlPlaceholder
+		}
+		values = append(values, exql.NewValueGroup(placeholders...))
 	}
 
 	return values, arguments, nil
+}
+
+func alignMappedInsertValues(columns, fields []string, values []interface{}) ([]interface{}, error) {
+	// Map returns fields in sorted order.
+	for i := 1; i < len(fields); i++ {
+		if fields[i] == fields[i-1] {
+			return nil, fmt.Errorf("duplicate mapped column %q", fields[i])
+		}
+	}
+	if slices.Equal(columns, fields) {
+		return values, nil
+	}
+
+	byName := make(map[string]interface{}, len(fields))
+	for i, field := range fields {
+		byName[field] = values[i]
+	}
+	ordered := make([]interface{}, len(columns))
+	for i, column := range columns {
+		value, ok := byName[column]
+		if !ok {
+			return nil, fmt.Errorf("mapped columns %q do not match insert columns %q", fields, columns)
+		}
+		ordered[i] = value
+		delete(byName, column)
+	}
+	return ordered, nil
 }
 
 func (iq *inserterQuery) statement() *exql.Statement {
@@ -80,7 +120,9 @@ func (iq *inserterQuery) statement() *exql.Statement {
 	}
 
 	if len(iq.columns) > 0 {
-		stmt.Columns = exql.JoinColumns(iq.columns...)
+		var columns []exql.Fragment
+		columnsToFragments(&columns, iq.columns)
+		stmt.Columns = exql.JoinColumns(columns...)
 	}
 
 	if len(iq.returning) > 0 {
@@ -216,7 +258,7 @@ func (ins *inserter) Into(table string) db.Inserter {
 
 func (ins *inserter) Columns(columns ...string) db.Inserter {
 	return ins.frame(func(iq *inserterQuery) error {
-		columnsToFragments(&iq.columns, columns)
+		iq.columns = append(iq.columns, columns...)
 		return nil
 	})
 }

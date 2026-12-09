@@ -22,6 +22,9 @@
 package mysql
 
 import (
+	"errors"
+
+	mysqldriver "github.com/go-sql-driver/mysql"
 	"github.com/upper/db/v4/internal/cache"
 	"github.com/upper/db/v4/internal/sqladapter/exql"
 )
@@ -216,4 +219,10 @@ var template = &exql.Template{
 	CountLayout:         adapterSelectCountLayout,
 	GroupByLayout:       adapterGroupByLayout,
 	Cache:               cache.NewCache(),
+
+	IsDerivedColumnNameError: isDerivedColumnNameError,
+}
+
+func isDerivedColumnNameError(err error) bool {
+	return errors.Is(err, &mysqldriver.MySQLError{Number: 1060})
 }

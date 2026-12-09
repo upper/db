@@ -9,6 +9,7 @@ import (
 
 	db "github.com/upper/db/v4"
 	"github.com/upper/db/v4/internal/immutable"
+	"github.com/upper/db/v4/internal/sqladapter/exql"
 )
 
 var (
@@ -37,22 +38,66 @@ func newPaginator(sel db.Selector, pageSize uint) db.Paginator {
 }
 
 func (pq *paginatorQuery) count() (uint64, error) {
+	sel := pq.sel.(*selector)
+	sq, err := sel.build()
+	if err != nil {
+		return 0, err
+	}
+
+	stmt := sq.statement()
+	stmt.Limit, stmt.Offset = 0, 0
+	stmt.OrderBy = nil
+	sq.orderByArgs = nil
+
+	sess := sel.SQL().sess
+	ctx := sess.Context()
+	if sq.groupBy.IsEmpty() {
+		stmt.Columns = &exql.Raw{Value: "count(1) AS _t"}
+		sq.columnsArgs = nil
+		return scanCount(ctx, sess, stmt, sq.arguments())
+	}
+
+	// Suppress implicit ordering while retaining the grouped selection's projection.
+	stmt.OrderBy = &exql.OrderBy{}
+	template := sel.template()
+	grouped, err := stmt.Compile(template)
+	if err != nil {
+		return 0, err
+	}
+
+	countStmt := exql.RawSQL("SELECT count(1) FROM (" + grouped + ") AS _groups")
+	count, err := scanCount(ctx, sess, countStmt, sq.arguments())
+	if err == nil || template.IsDerivedColumnNameError == nil || !template.IsDerivedColumnNameError(err) {
+		return count, err
+	}
+
+	// Some engines require a derived table's output columns to be uniquely
+	// named. Count the original query's rows when the projection is valid
+	// only as a standalone select.
+	rows, err := sess.StatementQuery(ctx, exql.RawSQL(grouped), sq.arguments()...)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		count++
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+func scanCount(ctx context.Context, sess exprDB, stmt *exql.Statement, args []interface{}) (uint64, error) {
+	row, err := sess.StatementQueryRow(ctx, stmt, args...)
+	if err != nil {
+		return 0, err
+	}
+
 	var count uint64
-
-	row, err := pq.sel.(*selector).setColumns(db.Raw("count(1) AS _t")).
-		Limit(0).
-		Offset(0).
-		OrderBy(nil).
-		QueryRow()
-	if err != nil {
+	if err := row.Scan(&count); err != nil {
 		return 0, err
 	}
-
-	err = row.Scan(&count)
-	if err != nil {
-		return 0, err
-	}
-
 	return count, nil
 }
 
@@ -68,10 +113,8 @@ func (pag *paginator) frame(fn func(*paginatorQuery) error) *paginator {
 }
 
 func (pag *paginator) Page(pageNumber uint) db.Paginator {
+	pageNumber = max(1, pageNumber)
 	return pag.frame(func(pq *paginatorQuery) error {
-		if pageNumber < 1 {
-			pageNumber = 1
-		}
 		pq.pageNumber = pageNumber
 		return nil
 	})
@@ -170,8 +213,7 @@ func (pag *paginator) One(dest interface{}) error {
 func (pag *paginator) Iterator() db.Iterator {
 	pq, err := pag.buildWithCursor()
 	if err != nil {
-		sess := pq.sel.(*selector).SQL().sess
-		return &iterator{sess, nil, err}
+		return &iterator{err: err}
 	}
 	return pq.sel.Iterator()
 }
@@ -179,8 +221,7 @@ func (pag *paginator) Iterator() db.Iterator {
 func (pag *paginator) IteratorContext(ctx context.Context) db.Iterator {
 	pq, err := pag.buildWithCursor()
 	if err != nil {
-		sess := pq.sel.(*selector).SQL().sess
-		return &iterator{sess, nil, err}
+		return &iterator{err: err}
 	}
 	return pq.sel.IteratorContext(ctx)
 }

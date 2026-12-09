@@ -1,28 +1,37 @@
+// Package immutable replays shared chains of builder operations onto fresh state.
 package immutable
 
-// Immutable represents an immutable chain that, if passed to FastForward,
-// applies Fn() to every element of a chain, the first element of this chain is
-// represented by Base().
+// Immutable is a node in a persistent chain. The root supplies the initial
+// state. Each subsequent node applies one operation to that state.
 type Immutable interface {
-	// Prev is the previous element on a chain.
+	// Prev returns the previous node, or nil at the root.
 	Prev() Immutable
-	// Fn a function that is able to modify the passed element.
-	Fn(interface{}) error
-	// Base is the first element on a chain, there's no previous element before
-	// the Base element.
-	Base() interface{}
+	// Fn applies this node's operation to the current build. For concurrent
+	// reuse it must not modify shared captures. Caller-owned maps and slices
+	// captured by a builder remain caller-owned.
+	Fn(any) error
+	// Base returns fresh initial state for each build.
+	Base() any
 }
 
-// FastForward applies all Fn methods in order on the given new Base.
-func FastForward(curr Immutable) (interface{}, error) {
-	prev := curr.Prev()
-	if prev == nil {
-		return curr.Base(), nil
+// FastForward applies the operations from oldest to newest. If the last
+// operation fails, it returns the partial state and the error. If an earlier
+// operation fails, it returns nil and that error.
+func FastForward(curr Immutable) (any, error) {
+	var frames []Immutable
+	for prev := curr.Prev(); prev != nil; prev = curr.Prev() {
+		frames = append(frames, curr)
+		curr = prev
 	}
-	in, err := FastForward(prev)
-	if err != nil {
-		return nil, err
+
+	state := curr.Base()
+	for i := len(frames) - 1; i >= 0; i-- {
+		if err := frames[i].Fn(state); err != nil {
+			if i == 0 {
+				return state, err
+			}
+			return nil, err
+		}
 	}
-	err = curr.Fn(in)
-	return in, err
+	return state, nil
 }

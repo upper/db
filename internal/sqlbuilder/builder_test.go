@@ -1302,6 +1302,15 @@ func TestInsert(t *testing.T) {
 		`INSERT INTO "artist" VALUES (default)`,
 		b.InsertInto("artist").String(),
 	)
+
+	assert.Equal(
+		`INSERT INTO "artist" VALUES (default)`,
+		b.InsertInto("artist").Values(nil).String(),
+	)
+
+	nullInsert := b.InsertInto("artist").Columns("name").Values(nil)
+	assert.Equal(`INSERT INTO "artist" ("name") VALUES ($1)`, nullInsert.String())
+	assert.Equal([]interface{}{nil}, nullInsert.Arguments())
 }
 
 func TestUpdate(t *testing.T) {

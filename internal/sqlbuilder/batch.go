@@ -1,6 +1,8 @@
 package sqlbuilder
 
 import (
+	"sync"
+
 	"github.com/upper/db/v4"
 )
 
@@ -10,6 +12,8 @@ type BatchInserter struct {
 	inserter *inserter
 	size     int
 	values   chan []interface{}
+	failed   chan struct{}
+	failOnce sync.Once
 	err      error
 }
 
@@ -21,17 +25,32 @@ func newBatchInserter(inserter *inserter, size int) *BatchInserter {
 		inserter: inserter,
 		size:     size,
 		values:   make(chan []interface{}, size),
+		failed:   make(chan struct{}),
 	}
 	return b
 }
 
-// Values pushes column values to be inserted as part of the batch.
+// Values pushes column values to be inserted as part of the batch. It discards
+// calls made after a terminal error.
 func (b *BatchInserter) Values(values ...interface{}) db.BatchInserter {
-	b.values <- values
+	select {
+	case <-b.failed:
+		return b
+	default:
+	}
+
+	select {
+	case <-b.failed:
+	case b.values <- values:
+	}
 	return b
 }
 
 func (b *BatchInserter) nextQuery() *inserter {
+	if b.Err() != nil {
+		return nil
+	}
+
 	ins := &inserter{}
 	*ins = *b.inserter
 	i := 0
@@ -56,8 +75,11 @@ func (b *BatchInserter) NextResult(dst interface{}) bool {
 	if clone == nil {
 		return false
 	}
-	b.err = clone.Iterator().All(dst)
-	return (b.err == nil)
+	if err := clone.Iterator().All(dst); err != nil {
+		b.fail(err)
+		return false
+	}
+	return true
 }
 
 // Done means that no more elements are going to be added.
@@ -65,22 +87,34 @@ func (b *BatchInserter) Done() {
 	close(b.values)
 }
 
-// Wait blocks until the whole batch is executed.
+// Wait blocks until the whole batch is executed or the first error occurs.
 func (b *BatchInserter) Wait() error {
 	for {
 		q := b.nextQuery()
 		if q == nil {
-			break
+			return b.Err()
 		}
 		if _, err := q.Exec(); err != nil {
-			b.err = err
-			break
+			b.fail(err)
+			return b.Err()
 		}
 	}
-	return b.Err()
 }
 
-// Err returns any error while executing the batch.
+func (b *BatchInserter) fail(err error) {
+	b.failOnce.Do(func() {
+		// Publish the first error before waking producers.
+		b.err = err
+		close(b.failed)
+	})
+}
+
+// Err returns the first error while executing the batch.
 func (b *BatchInserter) Err() error {
-	return b.err
+	select {
+	case <-b.failed:
+		return b.err
+	default:
+		return nil
+	}
 }
