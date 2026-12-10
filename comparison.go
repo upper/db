@@ -164,8 +164,13 @@ func Op(customOperator string, value interface{}) *Comparison {
 
 func toInterfaceArray(value interface{}) []interface{} {
 	rv := reflect.ValueOf(value)
-	switch rv.Type().Kind() {
+	switch rv.Kind() {
+	case reflect.Invalid:
+		return []interface{}{}
 	case reflect.Ptr:
+		if rv.IsNil() {
+			return []interface{}{}
+		}
 		return toInterfaceArray(rv.Elem().Interface())
 	case reflect.Slice:
 		elems := rv.Len()

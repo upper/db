@@ -341,7 +341,9 @@ func TestTransactionEntryPointsUseEffectiveContext(t *testing.T) {
 			return s.Collection("items").InsertReturning(&struct{ ID int }{})
 		}},
 		{name: "UpdateReturning", wantCtx: sessionCtx, wantErr: beginErr, invoke: func(s db.Session) error {
-			return s.Collection("items").UpdateReturning(&struct{ ID int }{})
+			return s.Collection("items").UpdateReturning(&struct {
+				ID int `db:"id"`
+			}{ID: 1})
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -364,6 +366,25 @@ func TestTransactionEntryPointsUseEffectiveContext(t *testing.T) {
 				t.Error("entry point did not reach driver BeginTx")
 			}
 		})
+	}
+}
+
+func TestUpdateReturningKeepsItemUnchangedWhenBeginFails(t *testing.T) {
+	beginErr := errors.New("test begin stopped")
+	sess := newAcquisitionSession(t, func(context.Context, driver.TxOptions) (driver.Tx, error) {
+		return nil, beginErr
+	})
+	sess.(*sessionWithContext).adapter = transactionContextAdapter{}
+	item := struct {
+		ID *int `db:"id"`
+	}{}
+
+	err := sess.Collection("items").UpdateReturning(&item)
+	if err != beginErr {
+		t.Fatalf("UpdateReturning error = %v, want %v", err, beginErr)
+	}
+	if item.ID != nil {
+		t.Fatal("UpdateReturning initialized the key on a failed transaction")
 	}
 }
 

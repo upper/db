@@ -22,6 +22,8 @@
 package db
 
 import (
+	"slices"
+
 	"github.com/upper/db/v4/internal/adapter"
 )
 
@@ -34,6 +36,7 @@ type AndExpr struct {
 func (a *AndExpr) And(andConds ...LogicalExpr) *AndExpr {
 	var fn func(*[]LogicalExpr) error
 	if len(andConds) > 0 {
+		andConds = slices.Clone(andConds)
 		fn = func(in *[]LogicalExpr) error {
 			*in = append(*in, andConds...)
 			return nil
@@ -67,7 +70,7 @@ func (a *AndExpr) Empty() bool {
 //		db.Cond{"last_name": "Mouse"},
 //	)
 func And(conds ...LogicalExpr) *AndExpr {
-	return &AndExpr{adapter.NewLogicalExprGroup(adapter.LogicalOperatorAnd, conds...)}
+	return &AndExpr{adapter.NewLogicalExprGroup(adapter.LogicalOperatorAnd, slices.Clone(conds)...)}
 }
 
 var _ = adapter.LogicalExpr(&AndExpr{})

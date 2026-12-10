@@ -100,26 +100,28 @@ func (*database) ConvertValue(in interface{}) interface{} {
 		return v
 	}
 
-	dv := reflect.ValueOf(in)
-	if dv.IsValid() {
-		if dv.Type().Kind() == reflect.Ptr {
-			dv = dv.Elem()
+	value := reflect.ValueOf(in)
+	switch reflect.Indirect(value).Kind() {
+	case reflect.Map:
+		if value.Kind() == reflect.Pointer {
+			return &jsonbMapPointer{JSONB{in}}
 		}
-
-		switch dv.Kind() {
-		case reflect.Map:
-			if reflect.TypeOf(in).Kind() == reflect.Ptr {
-				w := reflect.ValueOf(in)
-				z := reflect.New(w.Elem().Type())
-				w.Elem().Set(z.Elem())
-			}
-			return &JSONB{in}
-		case reflect.Slice:
-			return &JSONB{in}
-		}
+		return &JSONB{in}
+	case reflect.Slice:
+		return &JSONB{in}
 	}
 
 	return in
+}
+
+type jsonbMapPointer struct {
+	JSONB
+}
+
+func (j *jsonbMapPointer) Scan(src interface{}) error {
+	// Start with a fresh map so a new row replaces the old keys.
+	reflect.ValueOf(j.Data).Elem().SetZero()
+	return j.JSONB.Scan(src)
 }
 
 func (*database) CompileStatement(sess sqladapter.Session, stmt *exql.Statement, args []interface{}) (string, []interface{}, error) {

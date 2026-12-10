@@ -80,26 +80,28 @@ func (d *database) ConvertValue(in interface{}) interface{} {
 		return (*JSONMap)(&v)
 	}
 
-	dv := reflect.ValueOf(in)
-	if dv.IsValid() {
-		if dv.Type().Kind() == reflect.Ptr {
-			dv = dv.Elem()
+	value := reflect.ValueOf(in)
+	switch reflect.Indirect(value).Kind() {
+	case reflect.Map:
+		if value.Kind() == reflect.Pointer {
+			return &jsonMapPointer{JSON{in}}
 		}
-
-		switch dv.Kind() {
-		case reflect.Map:
-			if reflect.TypeOf(in).Kind() == reflect.Ptr {
-				w := reflect.ValueOf(in)
-				z := reflect.New(w.Elem().Type())
-				w.Elem().Set(z.Elem())
-			}
-			return &JSON{in}
-		case reflect.Slice:
-			return &JSON{in}
-		}
+		return &JSON{in}
+	case reflect.Slice:
+		return &JSON{in}
 	}
 
 	return in
+}
+
+type jsonMapPointer struct {
+	JSON
+}
+
+func (j *jsonMapPointer) Scan(src interface{}) error {
+	// Start with a fresh map so a new row replaces the old keys.
+	reflect.ValueOf(j.V).Elem().SetZero()
+	return j.JSON.Scan(src)
 }
 
 func (*database) Err(err error) error {

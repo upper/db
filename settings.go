@@ -177,15 +177,16 @@ func (c *settings) MaxOpenConns() int {
 // NewSettings returns a new settings value prefilled with the current default
 // settings.
 func NewSettings() Settings {
-	def := DefaultSettings.(*settings)
-	return &settings{
-		preparedStatementCacheEnabled: def.preparedStatementCacheEnabled,
-		connMaxLifetime:               def.connMaxLifetime,
-		connMaxIdleTime:               def.connMaxIdleTime,
-		maxIdleConns:                  def.maxIdleConns,
-		maxOpenConns:                  def.maxOpenConns,
-		maxTransactionRetries:         def.maxTransactionRetries,
+	def := DefaultSettings
+	snapshot := &settings{
+		connMaxLifetime:       def.ConnMaxLifetime(),
+		connMaxIdleTime:       def.ConnMaxIdleTime(),
+		maxIdleConns:          def.MaxIdleConns(),
+		maxOpenConns:          def.MaxOpenConns(),
+		maxTransactionRetries: def.MaxTransactionRetries(),
 	}
+	snapshot.SetPreparedStatementCache(def.PreparedStatementCacheEnabled())
+	return snapshot
 }
 
 // DefaultSettings provides default global configuration settings for database
