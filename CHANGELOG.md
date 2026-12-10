@@ -3,6 +3,16 @@
 This file lists notable changes to upper/db, starting with v4.19.0. For older
 releases, see the [GitHub releases](https://github.com/upper/db/releases).
 
+## v4.19.5 - 2026-12-10
+
+### Fixed
+
+- Synchronize SQL template caching during concurrent compilation.
+- Preserve JSON map arguments and replace stale keys when scanning a new JSON map in MySQL and CockroachDB.
+- Require complete mapped keys for SQL record updates and deletes that match rows by primary key.
+- Synchronize logger configuration and settings reads. The built-in query status formatter omits bound argument and context fields. Query text and driver errors remain visible and can contain values.
+- Keep `And` conditions independent of changes to the caller's argument slice. Handle nil membership lists the same way as typed empty slices.
+
 ## v4.19.4 - 2026-12-09
 
 ### Changed

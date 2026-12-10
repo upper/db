@@ -4,6 +4,7 @@ import (
 	"reflect"
 
 	db "github.com/upper/db/v4"
+	"github.com/upper/db/v4/internal/reflectx"
 	"github.com/upper/db/v4/internal/sqlbuilder"
 )
 
@@ -16,26 +17,23 @@ func recordID(store db.Store, record db.Record) (db.Cond, error) {
 		return hasConstraints.Constraints(), nil
 	}
 
-	id := db.Cond{}
-
-	keys, fields, err := recordPrimaryKeyFieldValues(store, record)
+	keys, id, err := recordPrimaryKeyFieldValues(store, record)
 	if err != nil {
 		return nil, err
 	}
-	for i := range fields {
-		if fields[i] == reflect.Zero(reflect.TypeOf(fields[i])).Interface() {
+	if len(id) == 0 || len(id) != len(keys) {
+		return nil, db.ErrRecordIDIsZero
+	}
+	for _, value := range id {
+		if isZeroPrimaryKeyValue(value) {
 			return nil, db.ErrRecordIDIsZero
 		}
-		id[keys[i]] = fields[i]
-	}
-	if len(id) < 1 {
-		return nil, db.ErrRecordIDIsZero
 	}
 
 	return id, nil
 }
 
-func recordPrimaryKeyFieldValues(store db.Store, record db.Record) ([]string, []interface{}, error) {
+func recordPrimaryKeyFieldValues(store db.Store, record db.Record) ([]string, db.Cond, error) {
 	sess := store.Session()
 
 	pKeys, err := sess.(Session).PrimaryKeys(store.Name())
@@ -43,20 +41,55 @@ func recordPrimaryKeyFieldValues(store db.Store, record db.Record) ([]string, []
 		return nil, nil, err
 	}
 
-	fields := sqlbuilder.Mapper.FieldsByName(reflect.ValueOf(record), pKeys)
-
-	values := make([]interface{}, 0, len(fields))
-	for i := range fields {
-		if fields[i].IsValid() {
-			values = append(values, fields[i].Interface())
-		}
-	}
-
-	return pKeys, values, nil
+	return pKeys, primaryKeyFieldValues(record, pKeys), nil
 }
 
-func recordCreate(store db.Store, record db.Record) error {
+func primaryKeyFieldValues(item interface{}, keys []string) db.Cond {
+	itemValue := reflect.Indirect(reflect.ValueOf(item))
+	values := make(db.Cond, len(keys))
+	switch itemValue.Kind() {
+	case reflect.Struct:
+		mappedFields := sqlbuilder.Mapper.TypeMap(itemValue.Type()).Names
+		for _, key := range keys {
+			mapping, ok := mappedFields[key]
+			if !ok {
+				continue
+			}
+			field, err := itemValue.FieldByIndexErr(mapping.Index)
+			if err == nil && field.CanInterface() {
+				values[key] = field.Interface()
+			}
+		}
+	case reflect.Map:
+		if itemValue.Type().Key() != reflect.TypeFor[string]() {
+			break
+		}
+		for _, key := range keys {
+			if value := itemValue.MapIndex(reflect.ValueOf(key)); value.IsValid() {
+				values[key] = value.Interface()
+			}
+		}
+	}
+	return values
+}
+
+func isZeroPrimaryKeyValue(value interface{}) bool {
+	return value == nil || reflect.ValueOf(value).IsZero()
+}
+
+func recordCreate(store db.Store, record db.Record, keys []string) error {
 	sess := store.Session()
+
+	// The insert mapper expects embedded structs along mapped key paths to exist.
+	itemValue := reflect.Indirect(reflect.ValueOf(record))
+	if itemValue.Kind() == reflect.Struct {
+		mappedFields := sqlbuilder.Mapper.TypeMap(itemValue.Type()).Names
+		for _, key := range keys {
+			if mapping, ok := mappedFields[key]; ok && len(mapping.Index) > 1 {
+				reflectx.FieldByIndexes(itemValue, mapping.Index[:len(mapping.Index)-1])
+			}
+		}
+	}
 
 	if validator, ok := record.(db.Validator); ok {
 		if err := validator.Validate(); err != nil {

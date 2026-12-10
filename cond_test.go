@@ -65,3 +65,12 @@ func TestOrOwnsArgumentSlice(t *testing.T) {
 		})
 	}
 }
+
+func TestAndOwnsArgumentSlice(t *testing.T) {
+	for _, build := range []func(...LogicalExpr) *AndExpr{And, And().And} {
+		input := []LogicalExpr{Cond{"id": 1}}
+		group := build(input...)
+		input[0] = Cond{"id": 2}
+		assert.Equal(t, []LogicalExpr{Cond{"id": 1}}, group.Expressions())
+	}
+}

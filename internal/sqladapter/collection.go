@@ -269,6 +269,14 @@ func (c *collectionWithSession) UpdateReturning(item interface{}) error {
 		return fmt.Errorf(db.ErrMissingPrimaryKeys.Error(), c.Name())
 	}
 
+	conds := primaryKeyFieldValues(item, pks)
+	if len(conds) != len(pks) {
+		return db.ErrRecordIDIsZero
+	}
+	for key, value := range conds {
+		conds[key] = db.Eq(value)
+	}
+
 	var tx Session
 	isTransaction := c.session.IsTransaction()
 
@@ -290,11 +298,6 @@ func (c *collectionWithSession) UpdateReturning(item interface{}) error {
 	var defaultItemFieldMap map[string]reflect.Value
 
 	itemValue := reflect.ValueOf(item)
-
-	conds := db.Cond{}
-	for _, pk := range pks {
-		conds[pk] = db.Eq(sqlbuilder.Mapper.FieldByName(itemValue, pk).Interface())
-	}
 
 	col := tx.Collection(c.Name())
 

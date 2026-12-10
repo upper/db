@@ -299,6 +299,19 @@ func (sess *sessionWithContext) PrimaryKeys(tableName string) ([]string, error) 
 		return nil, err
 	}
 
+	// Catalog lookups can report the same key column more than once.
+	if len(pk) > 1 {
+		seen := make(map[string]struct{}, len(pk))
+		unique := make([]string, 0, len(pk))
+		for _, name := range pk {
+			if _, exists := seen[name]; !exists {
+				seen[name] = struct{}{}
+				unique = append(unique, name)
+			}
+		}
+		pk = unique
+	}
+
 	sess.cachedPKs.Write(h, pk)
 	return pk, nil
 }
@@ -408,18 +421,22 @@ func (sess *sessionWithContext) Save(record db.Record) error {
 		return saver.Save(record)
 	}
 
-	id := db.Cond{}
-	keys, values, err := recordPrimaryKeyFieldValues(store, record)
+	keys, id, err := recordPrimaryKeyFieldValues(store, record)
 	if err != nil {
 		return err
 	}
-	for i := range values {
-		if values[i] != reflect.Zero(reflect.TypeOf(values[i])).Interface() {
-			id[keys[i]] = values[i]
+	nonZeroKeys := 0
+	for _, value := range id {
+		if !isZeroPrimaryKeyValue(value) {
+			nonZeroKeys++
 		}
 	}
 
-	if len(id) > 0 && len(id) == len(values) {
+	// A key with no supplied values can be generated on insert.
+	if nonZeroKeys > 0 && len(id) != len(keys) {
+		return db.ErrRecordIDIsZero
+	}
+	if nonZeroKeys > 0 && nonZeroKeys == len(keys) {
 		// check if record exists before updating it
 		exists, _ := store.Find(id).Count()
 		if exists > 0 {
@@ -427,7 +444,7 @@ func (sess *sessionWithContext) Save(record db.Record) error {
 		}
 	}
 
-	return recordCreate(store, record)
+	return recordCreate(store, record, keys)
 }
 
 func (sess *sessionWithContext) Delete(record db.Record) error {

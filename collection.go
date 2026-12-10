@@ -52,7 +52,8 @@ type Collection interface {
 	InsertReturning(interface{}) error
 
 	// UpdateReturning takes a pointer to a map or struct and tries to update the
-	// row the item is refering to. If the element is updated sucessfully,
+	// row identified by the item's primary key fields. The item must provide
+	// a field or map entry for each primary key column. If the update succeeds,
 	// UpdateReturning will fetch the row and update the fields of the passed
 	// item.  If the database does not support transactions this method returns
 	// db.ErrUnsupported

@@ -671,6 +671,11 @@ func TestSelect(t *testing.T) {
 		b.SelectFrom("artist").Where(db.Cond{"id": []int64{}}).String(),
 	)
 
+	for _, empty := range []interface{}{nil, (*[]int)(nil), []int{}} {
+		assert.Equal(`SELECT * FROM "artist" WHERE ("id" IN (NULL))`, b.SelectFrom("artist").Where(db.Cond{"id": db.AnyOf(empty)}).String())
+		assert.Equal(`SELECT * FROM "artist" WHERE ("id" NOT IN (NULL))`, b.SelectFrom("artist").Where(db.Cond{"id": db.NotAnyOf(empty)}).String())
+	}
+
 	assert.Equal(
 		`SELECT * FROM "artist" WHERE ("id" IN ($1))`,
 		b.SelectFrom("artist").Where(db.Cond{"id": []int64{0}}).String(),

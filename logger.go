@@ -29,6 +29,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -36,13 +37,11 @@ const (
 	fmtLogSessID       = `Session ID:     %05d`
 	fmtLogTxID         = `Transaction ID: %05d`
 	fmtLogQuery        = `Query:          %s`
-	fmtLogArgs         = `Arguments:      %#v`
 	fmtLogRowsAffected = `Rows affected:  %d`
 	fmtLogLastInsertID = `Last insert ID: %d`
 	fmtLogError        = `Error:          %v`
 	fmtLogStack        = `Stack:          %v`
 	fmtLogTimeTaken    = `Time taken:     %0.5fs`
-	fmtLogContext      = `Context:        %v`
 )
 
 const (
@@ -135,23 +134,35 @@ type LoggingCollector interface {
 }
 
 type loggingCollector struct {
+	mu     sync.RWMutex
 	level  LogLevel
 	logger Logger
 }
 
 func (c *loggingCollector) Enabled(level LogLevel) bool {
-	return level >= c.level
+	return level >= c.Level()
 }
 
 func (c *loggingCollector) SetLevel(level LogLevel) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.level = level
 }
 
 func (c *loggingCollector) Level() LogLevel {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.level
 }
 
 func (c *loggingCollector) Logger() Logger {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.loggerOrDefault()
+}
+
+// Caller holds c.mu.
+func (c *loggingCollector) loggerOrDefault() Logger {
 	if c.logger == nil {
 		return defaultLogger
 	}
@@ -159,30 +170,40 @@ func (c *loggingCollector) Logger() Logger {
 }
 
 func (c *loggingCollector) SetLogger(logger Logger) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.logger = logger
 }
 
+func (c *loggingCollector) snapshot(level LogLevel) (Logger, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.loggerOrDefault(), level >= c.level
+}
+
 func (c *loggingCollector) logf(level LogLevel, f string, v ...interface{}) {
+	logger, enabled := c.snapshot(level)
 	if level >= LogLevelPanic {
-		c.Logger().Panicf(f, v...)
+		logger.Panicf(f, v...)
 	}
 	if level >= LogLevelFatal {
-		c.Logger().Fatalf(f, v...)
+		logger.Fatalf(f, v...)
 	}
-	if c.Enabled(level) {
-		c.Logger().Printf(f, v...)
+	if enabled {
+		logger.Printf(f, v...)
 	}
 }
 
 func (c *loggingCollector) log(level LogLevel, v ...interface{}) {
+	logger, enabled := c.snapshot(level)
 	if level >= LogLevelPanic {
-		c.Logger().Panic(v...)
+		logger.Panic(v...)
 	}
 	if level >= LogLevelFatal {
-		c.Logger().Fatal(v...)
+		logger.Fatal(v...)
 	}
-	if c.Enabled(level) {
-		c.Logger().Print(v...)
+	if enabled {
+		logger.Print(v...)
 	}
 }
 
@@ -275,7 +296,8 @@ func (q *QueryStatus) Stack() []string {
 	return lines
 }
 
-// String returns a formatted log message.
+// String formats diagnostics without serializing Args or Context. Query text
+// and driver errors are retained and can contain application values.
 func (q *QueryStatus) String() string {
 	lines := make([]string, 0, 8)
 
@@ -289,10 +311,6 @@ func (q *QueryStatus) String() string {
 
 	if query := q.RawQuery; query != "" {
 		lines = append(lines, fmt.Sprintf(fmtLogQuery, q.Query()))
-	}
-
-	if len(q.Args) > 0 {
-		lines = append(lines, fmt.Sprintf(fmtLogArgs, q.Args))
 	}
 
 	if stack := q.Stack(); len(stack) > 0 {
@@ -311,10 +329,6 @@ func (q *QueryStatus) String() string {
 	}
 
 	lines = append(lines, fmt.Sprintf(fmtLogTimeTaken, float64(q.End.UnixNano()-q.Start.UnixNano())/float64(1e9)))
-
-	if q.Context != nil {
-		lines = append(lines, fmt.Sprintf(fmtLogContext, q.Context))
-	}
 
 	return "\t" + strings.Replace(strings.Join(lines, "\n"), "\n", "\n\t", -1) + "\n\n"
 }
