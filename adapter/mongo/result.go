@@ -75,15 +75,24 @@ func (res *result) frame(fn func(*resultQuery) error) *result {
 }
 
 func (r *resultQuery) and(terms ...interface{}) error {
-	if r.conditions == nil {
-		return r.where(terms...)
+	if len(terms) == 0 {
+		return nil
 	}
-
-	r.conditions = map[string]interface{}{
-		"$and": []interface{}{
-			r.conditions,
-			r.c.compileQuery(terms...),
-		},
+	conditions := make([]interface{}, 0, len(terms)+1)
+	if r.conditions != nil {
+		conditions = append(conditions, r.conditions)
+	}
+	for _, term := range terms {
+		condition := r.c.compileConditions(term)
+		if condition == nil {
+			return fmt.Errorf("mongo: unsupported And condition of type %T", term)
+		}
+		conditions = append(conditions, condition)
+	}
+	if len(conditions) == 1 {
+		r.conditions = conditions[0]
+	} else {
+		r.conditions = bson.M{"$and": conditions}
 	}
 	return nil
 }
@@ -316,11 +325,13 @@ func (res *result) Next(dst interface{}) bool {
 	if res.cur == nil {
 		rq, err := res.build()
 		if err != nil {
+			res.setErr(err)
 			return false
 		}
 
 		q, err := rq.query()
 		if err != nil {
+			res.setErr(err)
 			return false
 		}
 

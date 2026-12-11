@@ -14,7 +14,7 @@ var Profiles = map[string]Profile{
 	"postgresql": {SpecificTests: 17}, "cockroachdb": {SpecificTests: 13}, "mysql": {SpecificTests: 3}, "sqlite": {SpecificTests: 3},
 	"ql":    {RecordExclusion: "known coverage gap: QL Record fixtures are not implemented"},
 	"mssql": {SpecificTests: 3, RecordExclusion: "known coverage gap: MSSQL Record suite remains disabled"},
-	"mongo": {SpecificTests: 3, SQLExclusion: "unsupported: MongoDB has no SQL builder", RecordExclusion: "known coverage gap: MongoDB Record suite remains disabled"},
+	"mongo": {SpecificTests: 4, SQLExclusion: "unsupported: MongoDB has no SQL builder", RecordExclusion: "known coverage gap: MongoDB Record suite remains disabled"},
 }
 
 // Targets is the sole database-version registry, consumed by the runner and Ansible.

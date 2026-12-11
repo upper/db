@@ -148,3 +148,26 @@ func (s *adapterSuite) TestUnacknowledgedWritesReturnErrors() {
 	require.ErrorIs(t, col.Find(filter).Delete(), mongo.ErrUnacknowledgedWrite)
 	require.ErrorIs(t, col.Truncate(), mongo.ErrUnacknowledgedWrite)
 }
+
+func (s *adapterSuite) TestFindConjunctionBoundaries() {
+	t := s.T()
+	col := s.Session().Collection("find_conjunction_boundaries")
+	t.Cleanup(func() { require.NoError(t, col.Truncate()) })
+	for age := 32; age <= 35; age++ {
+		_, err := col.Insert(bson.M{"age": age})
+		require.NoError(t, err)
+	}
+	for _, filter := range []db.Result{
+		col.Find(db.Cond{"age >": 32, "age <": 35}),
+		col.Find(db.Cond{"age": db.Gt(32)}, db.Cond{"age": db.Lt(35)}),
+		col.Find(db.Cond{"age": db.Gt(32)}).And(db.Cond{"age": db.Lt(35)}),
+	} {
+		var rows []struct {
+			Age int `bson:"age"`
+		}
+		require.NoError(t, filter.OrderBy("age").All(&rows))
+		require.Len(t, rows, 2)
+		require.Equal(t, 33, rows[0].Age)
+		require.Equal(t, 34, rows[1].Age)
+	}
+}
