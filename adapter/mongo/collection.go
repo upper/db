@@ -122,49 +122,52 @@ func compare(field string, cmp *adapter.Comparison) (string, interface{}) {
 // compileStatement transforms upper-db conditions into something that the
 // adapter can understand.
 func compileStatement(cond db.Cond) bson.M {
-	conds := bson.M{}
+	fields := make(bson.M, len(cond))
+	predicates := make([]bson.M, 0, len(cond))
+	for key, value := range cond {
+		key, value := compilePredicate(key, value)
+		fields[key] = value
+		predicates = append(predicates, bson.M{key: value})
+	}
+	if len(fields) != len(predicates) {
+		// Keep separate documents when multiple predicates use the same key.
+		return bson.M{"$and": predicates}
+	}
+	return fields
+}
 
-	// Walking over conditions
-	for fieldI, value := range cond {
-		field := strings.TrimSpace(fmt.Sprintf("%v", fieldI))
+func compilePredicate(key, value interface{}) (string, interface{}) {
+	field := strings.TrimSpace(fmt.Sprintf("%v", key))
+	if cmp, ok := value.(*db.Comparison); ok {
+		return compare(field, cmp.Comparison)
+	}
+	var op string
+	chunks := strings.SplitN(field, ` `, 2)
 
-		if cmp, ok := value.(*db.Comparison); ok {
-			k, v := compare(field, cmp.Comparison)
-			conds[k] = v
-			continue
-		}
-
-		var op string
-		chunks := strings.SplitN(field, ` `, 2)
-
-		if len(chunks) > 1 {
-			switch chunks[1] {
-			case `IN`:
-				op = `$in`
-			case `NOT IN`:
-				op = `$nin`
-			case `>`:
-				op = `$gt`
-			case `<`:
-				op = `$lt`
-			case `<=`:
-				op = `$lte`
-			case `>=`:
-				op = `$gte`
-			default:
-				op = chunks[1]
-			}
-		}
-		field = chunks[0]
-
-		if op == "" {
-			conds[field] = value
-		} else {
-			conds[field] = bson.M{op: value}
+	if len(chunks) > 1 {
+		switch chunks[1] {
+		case `IN`:
+			op = `$in`
+		case `NOT IN`:
+			op = `$nin`
+		case `>`:
+			op = `$gt`
+		case `<`:
+			op = `$lt`
+		case `<=`:
+			op = `$lte`
+		case `>=`:
+			op = `$gte`
+		default:
+			op = chunks[1]
 		}
 	}
+	field = chunks[0]
 
-	return conds
+	if op == "" {
+		return field, value
+	}
+	return field, bson.M{op: value}
 }
 
 func (col *Collection) compileConditions(term interface{}) interface{} {
@@ -212,18 +215,7 @@ func (col *Collection) compileQuery(terms ...interface{}) interface{} {
 	if len(conditions) == 1 {
 		return conditions[0]
 	}
-	// this should be correct.
-	// query = map[string]interface{}{"$and": conditions}
-
-	// attempt to workaround https://jira.mongodb.org/browse/SERVER-4572
-	mapped := map[string]interface{}{}
-	for _, v := range conditions {
-		for kk := range v.(map[string]interface{}) {
-			mapped[kk] = v.(map[string]interface{})[kk]
-		}
-	}
-
-	return mapped
+	return bson.M{"$and": conditions}
 }
 
 // Name returns the name of the table or tables that form the collection.

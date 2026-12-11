@@ -3,6 +3,17 @@
 This file lists notable changes to upper/db, starting with v4.19.0. For older
 releases, see the [GitHub releases](https://github.com/upper/db/releases).
 
+## v4.19.6 - 2026-12-10
+
+### Fixed
+
+- MongoDB filters preserve every comparison when a field has multiple bounds
+  or a query combines multiple conditions. This prevents panics and keeps
+  reads, updates, and deletes within the requested filter.
+- MongoDB returns an error before execution when it cannot compile an
+  argument passed directly to `Result.And`. Iteration callers can retrieve
+  the error through `Result.Err`.
+
 ## v4.19.5 - 2026-12-10
 
 ### Fixed
