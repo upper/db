@@ -25,12 +25,12 @@ func (c *Columns) Hash() uint64 {
 	return h
 }
 
-// JoinColumns creates and returns an array of Column.
+// JoinColumns groups the supplied fragments into a column list.
 func JoinColumns(columns ...Fragment) *Columns {
 	return &Columns{Columns: columns}
 }
 
-// OnConditions creates and retuens a new On.
+// OnConditions creates and returns a new On.
 func OnConditions(conditions ...Fragment) *On {
 	return &On{Conditions: conditions}
 }
@@ -40,13 +40,13 @@ func UsingColumns(columns ...Fragment) *Using {
 	return &Using{Columns: columns}
 }
 
-// Append
+// Append adds the columns in a to c and returns c.
 func (c *Columns) Append(a *Columns) *Columns {
 	c.Columns = append(c.Columns, a.Columns...)
 	return c
 }
 
-// IsEmpty
+// IsEmpty reports whether the column list is nil or empty.
 func (c *Columns) IsEmpty() bool {
 	if c == nil || len(c.Columns) < 1 {
 		return true

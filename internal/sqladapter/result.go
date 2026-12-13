@@ -220,7 +220,7 @@ func (r *Result) String() string {
 	return query.String()
 }
 
-// All dumps all Results into a pointer to an slice of structs or maps.
+// All loads the results into the slice pointed to by dst.
 func (r *Result) All(dst interface{}) error {
 	query, err := r.Paginator()
 	if err != nil {
@@ -341,7 +341,7 @@ func (r *Result) TotalEntries() (uint64, error) {
 	return total, nil
 }
 
-// Exists returns true if at least one item on the collection exists.
+// Exists reports whether any row matches the query.
 func (r *Result) Exists() (bool, error) {
 	query, err := r.buildCount()
 	if err != nil {

@@ -10,7 +10,7 @@ import (
 
 var errUnknownTemplateType = errors.New("Unknown template type")
 
-// represents different kinds of SQL statements.
+// Statement represents a SQL statement and its clauses.
 type Statement struct {
 	Type
 	Table        Fragment

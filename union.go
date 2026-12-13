@@ -43,7 +43,7 @@ func (o *OrExpr) Or(orConds ...LogicalExpr) *OrExpr {
 	return &OrExpr{o.LogicalExprGroup.Frame(fn)}
 }
 
-// Empty returns false if the expressions has zero conditions.
+// Empty reports whether the group has no conditions.
 func (o *OrExpr) Empty() bool {
 	return o.LogicalExprGroup.Empty()
 }

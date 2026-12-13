@@ -1,7 +1,7 @@
 // Package reflectx implements extensions to the standard reflect lib suitable
 // for implementing marshaling and unmarshaling packages.  The main Mapper type
 // allows for Go-compatible named attribute access, including accessing embedded
-// struct attributes and the ability to use  functions and struct tags to
+// struct attributes and the ability to use functions and struct tags to
 // customize field names.
 package reflectx
 
@@ -144,7 +144,7 @@ func (m *Mapper) ValidFieldMap(v reflect.Value) map[string]reflect.Value {
 	return r
 }
 
-// FieldByName returns a field by the its mapped name as a reflect.Value.
+// FieldByName looks up a field by its mapped name.
 // Panics if v's Kind is not Struct or v is not Indirectable to a struct Kind.
 // Returns zero Value if the name is not found.
 func (m *Mapper) FieldByName(v reflect.Value, name string) reflect.Value {
@@ -257,7 +257,7 @@ type kinder interface {
 	Kind() reflect.Kind
 }
 
-// mustBe checks a value against a kind, panicing with a reflect.ValueError
+// mustBe checks a value against a kind, panicking with a reflect.ValueError
 // if the kind isn't that which is required.
 func mustBe(v kinder, expected reflect.Kind) {
 	k := v.Kind()

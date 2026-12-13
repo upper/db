@@ -59,7 +59,7 @@ func JoinSortColumns(values ...Fragment) *SortColumns {
 	return &SortColumns{Columns: values}
 }
 
-// JoinWithOrderBy creates an returns an OrderBy using the given SortColumns.
+// JoinWithOrderBy builds an ORDER BY clause from the supplied sort columns.
 func JoinWithOrderBy(sc *SortColumns) *OrderBy {
 	return &OrderBy{SortColumns: sc}
 }

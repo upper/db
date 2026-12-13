@@ -101,9 +101,8 @@ type SQL interface {
 	// longer needed.
 	Prepare(query interface{}) (*sql.Stmt, error)
 
-	// Prepare creates a prepared statement on the guiven context for later
-	// queries or executions. The caller must call the statement's Close method
-	// when the statement is no longer needed.
+	// PrepareContext prepares a statement using ctx. The caller must close
+	// the statement when it is no longer needed.
 	PrepareContext(ctx context.Context, query interface{}) (*sql.Stmt, error)
 
 	// Query executes a SQL query that returns rows, like sql.Query.  Queries can

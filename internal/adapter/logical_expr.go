@@ -77,7 +77,7 @@ func (g *LogicalExprGroup) Expressions() []LogicalExpr {
 	return nil
 }
 
-// Operator is undefined for a logical group.
+// Operator returns the group operator. It panics if no operator is defined.
 func (g *LogicalExprGroup) Operator() LogicalOperator {
 	if g.op == LogicalOperatorNone {
 		panic("operator is not defined")

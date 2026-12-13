@@ -103,7 +103,7 @@ func (s *SQLTestSuite) TestPreparedStatementsCache() {
 			defer wg.Done()
 
 			// This query is different on each iteration and generates a new
-			// prepared statement everytime it's called.
+			// prepared statement every time it's called.
 			res := sess.Collection("artist").Find().Select(db.Raw(fmt.Sprintf("count(%d) AS c", i)))
 
 			var count map[string]uint64

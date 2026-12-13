@@ -31,9 +31,7 @@ import (
 	"github.com/upper/db/v4/internal/sqlbuilder"
 )
 
-// JSON represents a MySQL's JSON value:
-// https://www.mysql.org/docs/9.6/static/datatype-json.html. JSON
-// satisfies sqlbuilder.ScannerValuer.
+// JSON wraps a Go value for reading and writing MySQL JSON data.
 type JSON struct {
 	V interface{}
 }
@@ -133,19 +131,18 @@ func ScanJSON(dst interface{}, src interface{}) error {
 	return v.Scan(src)
 }
 
-// EncodeJSON is deprecated and going to be removed. Use ScanJSON instead.
+// EncodeJSON is deprecated and will be removed. Use JSONValue instead.
 func EncodeJSON(i interface{}) (driver.Value, error) {
 	return JSONValue(i)
 }
 
-// DecodeJSON is deprecated and going to be removed. Use JSONValue instead.
+// DecodeJSON is deprecated and will be removed. Use ScanJSON instead.
 func DecodeJSON(dst interface{}, src interface{}) error {
 	return ScanJSON(dst, src)
 }
 
-// JSONConverter provides a helper method WrapValue that satisfies
-// sqlbuilder.ValueWrapper, can be used to encode Go structs into JSON
-// MySQL types and vice versa.
+// JSONConverter provides a ConvertValue method that wraps a Go value
+// for reading and writing JSON data.
 //
 // Example:
 //

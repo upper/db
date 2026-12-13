@@ -32,9 +32,7 @@ import (
 	"github.com/upper/db/v4/internal/pgxcodec"
 )
 
-// JSONB represents a PostgreSQL's JSONB value:
-// https://www.postgresql.org/docs/9.6/static/datatype-json.html. JSONB
-// satisfies sqlbuilder.ScannerValuer.
+// JSONB wraps a Go value for reading and writing JSONB data.
 type JSONB struct {
 	Data interface{}
 }
@@ -75,9 +73,7 @@ func (j JSONB) Value() (driver.Value, error) {
 	return data, nil
 }
 
-// StringArray represents a one-dimensional array of strings (`[]string{}`)
-// that is compatible with PostgreSQL's text array (`text[]`). StringArray
-// satisfies sqlbuilder.ScannerValuer.
+// StringArray represents a one-dimensional SQL array of strings.
 type StringArray []string
 
 // Value satisfies the driver.Valuer interface.
@@ -109,9 +105,7 @@ func (b *Bytea) Scan(src interface{}) error {
 	return nil
 }
 
-// ByteaArray represents a one-dimensional array of byte slices (`[][]byte{}`)
-// that is compatible with PostgreSQL's bytea array (`bytea[]`). ByteaArray
-// satisfies sqlbuilder.ScannerValuer.
+// ByteaArray represents a one-dimensional SQL array of byte slices.
 type ByteaArray [][]byte
 
 // Value satisfies the driver.Valuer interface.
@@ -124,9 +118,7 @@ func (ba *ByteaArray) Scan(src interface{}) error {
 	return pgxcodec.ScanArray(pgtype.ByteaArrayOID, ba, src)
 }
 
-// Int64Array represents a one-dimensional array of int64s (`[]int64{}`) that
-// is compatible with PostgreSQL's bigint array (`bigint[]`). Int64Array
-// satisfies sqlbuilder.ScannerValuer.
+// Int64Array represents a one-dimensional SQL array of 64-bit integers.
 type Int64Array []int64
 
 // Value satisfies the driver.Valuer interface.
@@ -139,9 +131,7 @@ func (i64a *Int64Array) Scan(src interface{}) error {
 	return pgxcodec.ScanArray(pgtype.Int8ArrayOID, i64a, src)
 }
 
-// Int32Array represents a one-dimensional array of int32s (`[]int32{}`) that
-// is compatible with PostgreSQL's integer array (`integer[]`). Int32Array
-// satisfies sqlbuilder.ScannerValuer.
+// Int32Array represents a one-dimensional SQL array of 32-bit integers.
 type Int32Array []int32
 
 // Value satisfies the driver.Valuer interface.
@@ -154,9 +144,7 @@ func (i32a *Int32Array) Scan(src interface{}) error {
 	return pgxcodec.ScanArray(pgtype.Int4ArrayOID, i32a, src)
 }
 
-// Float64Array represents a one-dimensional array of float64s (`[]float64{}`)
-// that is compatible with PostgreSQL's double precision array (`double
-// precision[]`). Float64Array satisfies sqlbuilder.ScannerValuer.
+// Float64Array represents a one-dimensional SQL array of 64-bit floats.
 type Float64Array []float64
 
 // Value satisfies the driver.Valuer interface.
@@ -169,9 +157,7 @@ func (f64a *Float64Array) Scan(src interface{}) error {
 	return pgxcodec.ScanArray(pgtype.Float8ArrayOID, f64a, src)
 }
 
-// Float32Array represents a one-dimensional array of float32s (`[]float32{}`)
-// that is compatible with PostgreSQL's double precision array (`double
-// precision[]`). Float32Array satisfies sqlbuilder.ScannerValuer.
+// Float32Array represents a one-dimensional SQL array of 32-bit floats.
 type Float32Array []float32
 
 // Value satisfies the driver.Valuer interface.
@@ -184,9 +170,7 @@ func (f32a *Float32Array) Scan(src interface{}) error {
 	return pgxcodec.ScanArray(pgtype.Float8ArrayOID, f32a, src)
 }
 
-// BoolArray represents a one-dimensional array of booleans (`[]bool{}`) that
-// is compatible with PostgreSQL's boolean array (`boolean[]`). BoolArray
-// satisfies sqlbuilder.ScannerValuer.
+// BoolArray represents a one-dimensional SQL array of booleans.
 type BoolArray []bool
 
 // Value satisfies the driver.Valuer interface.

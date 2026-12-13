@@ -52,7 +52,7 @@ func quotedTableName(layout *Template, input string) string {
 	return layout.MustCompile(layout.TableAliasLayout, tableT{name, alias})
 }
 
-// TableWithName creates an returns a Table with the given name.
+// TableWithName returns a Table with the given name.
 func TableWithName(name string) *Table {
 	return &Table{Name: name}
 }

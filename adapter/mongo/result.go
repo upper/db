@@ -228,7 +228,7 @@ func (res *result) Select(fields ...interface{}) db.Result {
 	})
 }
 
-// All dumps all results into a pointer to an slice of structs or maps.
+// All loads the results into the slice pointed to by dst.
 func (res *result) All(dst interface{}) error {
 	rq, err := res.build()
 	if err != nil {
@@ -361,7 +361,7 @@ func (res *result) Next(dst interface{}) bool {
 	return true
 }
 
-// Delete remove the matching items from the collection.
+// Delete removes the matching items from the collection.
 func (res *result) Delete() (err error) {
 	ctx := context.Background()
 

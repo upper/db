@@ -23,7 +23,7 @@ type conds struct {
 	Conds string
 }
 
-// WhereConditions creates and retuens a new Where.
+// WhereConditions creates and returns a new Where.
 func WhereConditions(conditions ...Fragment) *Where {
 	return &Where{Conditions: conditions}
 }
@@ -50,7 +50,7 @@ func (w *Where) Hash() uint64 {
 	return h
 }
 
-// Appends adds the conditions to the ones that already exist.
+// Append adds the conditions in a to w and returns w.
 func (w *Where) Append(a *Where) *Where {
 	if a != nil {
 		w.Conditions = append(w.Conditions, a.Conditions...)

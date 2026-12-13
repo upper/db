@@ -50,7 +50,7 @@ type LogicalOperator = adapter.LogicalOperator
 //	db.Cond{"age >=": 18}
 //
 //	// id is any of the values 1, 2 or 3.
-//	db.Cond{"id IN": []{1, 2, 3}}
+//	db.Cond{"id IN": []int{1, 2, 3}}
 //
 //	// Age is lower than 18 (MongoDB syntax)
 //	db.Cond{"age $lt": 18}
@@ -59,7 +59,7 @@ type LogicalOperator = adapter.LogicalOperator
 //	db.Cond{"age >": 32, "age <": 35}
 type Cond map[interface{}]interface{}
 
-// Empty returns false if there are no conditions.
+// Empty reports whether the map contains no conditions.
 func (c Cond) Empty() bool {
 	for range c {
 		return false
@@ -67,7 +67,7 @@ func (c Cond) Empty() bool {
 	return true
 }
 
-// Constraints returns each one of the Cond map entires as a constraint.
+// Constraints returns each map entry as a constraint.
 func (c Cond) Constraints() []adapter.Constraint {
 	z := make([]adapter.Constraint, 0, len(c))
 	for _, k := range c.keys() {
@@ -76,7 +76,7 @@ func (c Cond) Constraints() []adapter.Constraint {
 	return z
 }
 
-// Operator returns the equality operator.
+// Operator returns AND, which joins the conditions in the map.
 func (c Cond) Operator() LogicalOperator {
 	return adapter.DefaultLogicalOperator
 }

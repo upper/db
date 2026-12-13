@@ -79,7 +79,7 @@ type AdapterSession interface {
 
 	NewCollection() CollectionAdapter
 
-	// Open opens a new connection
+	// OpenDSN opens a database using the supplied data source name.
 	OpenDSN(sess Session, dsn string) (*sql.DB, error)
 
 	// Collections returns a list of non-system tables from the database.
@@ -128,7 +128,7 @@ type Session interface {
 	// Open attempts to establish a connection to the database server.
 	Open() error
 
-	// TableExists returns an error if the table doesn't exists.
+	// TableExists returns an error if the table does not exist.
 	TableExists(name string) error
 
 	// Driver returns the underlying driver the session is using
@@ -147,13 +147,13 @@ type Session interface {
 	// BindDB sets the *sql.DB the session will use.
 	BindDB(*sql.DB) error
 
-	// Session returns the *sql.DB the session is using.
+	// DB returns the underlying *sql.DB.
 	DB() *sql.DB
 
 	// BindTx binds a transaction to the current session.
 	BindTx(context.Context, *sql.Tx) error
 
-	// Returns the current transaction the session is using.
+	// Transaction returns the current transaction.
 	Transaction() *sql.Tx
 
 	// NewClone clones the database using the given AdapterSession as base.
@@ -1051,7 +1051,7 @@ func waitForRetry(ctx context.Context, delay time.Duration) error {
 	return ctx.Err()
 }
 
-// ReplaceWithDollarSign turns a SQL statament with '?' placeholders into
+// ReplaceWithDollarSign turns a SQL statement with '?' placeholders into
 // dollar placeholders, like $1, $2, ..., $n
 func ReplaceWithDollarSign(buf []byte) []byte {
 	z := bytes.Count(buf, []byte{'?'})

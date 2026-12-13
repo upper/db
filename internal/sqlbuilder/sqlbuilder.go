@@ -30,7 +30,7 @@ func BindTx(adapterName string, tx *sql.Tx) (Tx, error) {
 	return adapter.NewTx(tx)
 }
 
-// Bind creates a binding between an adapter and a *sql.Tx or a *sql.DB.
+// BindDB creates a session using the named adapter and an existing *sql.DB.
 func BindDB(adapterName string, sess *sql.DB) (db.Session, error) {
 	adapter, err := lookupAdapter(adapterName)
 	if err != nil {

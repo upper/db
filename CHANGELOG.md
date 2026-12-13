@@ -3,6 +3,15 @@
 This file lists notable changes to upper/db, starting with v4.19.0. For older
 releases, see the [GitHub releases](https://github.com/upper/db/releases).
 
+## v4.19.8 - 2026-12-13
+
+### Documentation
+
+- Corrected the descriptions of empty conditions, SQL query parameters,
+  and pagination. Updated examples and clarified how to replace deprecated
+  JSON helpers in MySQL and CockroachDB.
+- This release changes documentation only. No application changes are required.
+
 ## v4.19.7 - 2026-12-12
 
 ### Changed

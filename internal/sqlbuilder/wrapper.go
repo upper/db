@@ -55,7 +55,7 @@ type Adapter interface {
 	// this one.
 	New(*sql.DB) (db.Session, error)
 
-	// NewTx wraps an active *sql.Tx transation and returns a SQLBuilder
+	// NewTx wraps an active *sql.Tx transaction and returns a SQLBuilder
 	// transaction.  The adapter needs to be imported to the blank namespace in
 	// order for it to be used.
 	//
@@ -64,7 +64,7 @@ type Adapter interface {
 	// instead of this one.
 	NewTx(*sql.Tx) (Tx, error)
 
-	// Open opens a SQL database.
+	// OpenDSN opens a session using the supplied connection URL.
 	OpenDSN(db.ConnectionURL) (db.Session, error)
 }
 

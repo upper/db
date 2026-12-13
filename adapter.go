@@ -69,7 +69,7 @@ func LookupAdapter(name string) Adapter {
 	return &missingAdapter{name: name}
 }
 
-// Open attempts to stablish a connection with a database.
+// Open attempts to establish a connection with a database.
 func Open(adapterName string, settings ConnectionURL) (Session, error) {
 	return LookupAdapter(adapterName).Open(settings)
 }
