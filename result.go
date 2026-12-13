@@ -26,6 +26,9 @@ import (
 )
 
 // Result is an interface that defines methods for result sets.
+// The built-in SQL and MongoDB implementations return a derived Result from
+// query modifiers such as Limit and And. Next advances the cursor on the
+// Result it is called on.
 type Result interface {
 
 	// String returns the SQL statement to be used in the query.
@@ -75,25 +78,26 @@ type Result interface {
 	// otherwise.
 	Exists() (bool, error)
 
-	// Next fetches the next result within the result set and dumps it into the
-	// given pointer to struct or pointer to map. You must call
-	// `Close()` after finishing using `Next()`.
+	// Next fetches the next result into a pointer to a struct or map. It
+	// returns false on exhaustion or failure. Check Err before calling Close,
+	// and call Close whenever you finish using Next, including on early exit.
+	// The SQL adapters close the cursor on exhaustion or on a read or mapping
+	// error. The MongoDB adapter releases its cursor explicitly in Close.
 	Next(ptrToStruct interface{}) bool
 
 	// Err returns the last error that has happened with the result set, nil
 	// otherwise.
 	Err() error
 
-	// One fetches the first result within the result set and dumps it into the
-	// given pointer to struct or pointer to map. The result set is automatically
-	// closed after picking the element, so there is no need to call Close()
-	// after using One().
+	// One fetches the first result into a pointer to a struct or map. It
+	// returns ErrNoMoreRows if there are no results. The SQL adapters close
+	// the cursor they use for One. The MongoDB adapter closes that cursor
+	// after it advances to the first result, even if decoding fails.
 	One(ptrToStruct interface{}) error
 
-	// All fetches all results within the result set and dumps them into the
-	// given pointer to slice of maps or structs.  The result set is
-	// automatically closed, so there is no need to call Close() after
-	// using All().
+	// All fetches all results into a pointer to a slice of maps or structs.
+	// With a valid destination, All closes the cursor it opens. Call Close
+	// separately for any cursor opened by Next.
 	All(sliceOfStructs interface{}) error
 
 	// Paginate splits the results of the query into pages containing pageSize
@@ -175,7 +179,7 @@ type Result interface {
 	// TotalEntries returns the total number of matching items in the result set.
 	TotalEntries() (uint64, error)
 
-	// Close closes the result set and frees all locked resources.
+	// Close releases the cursor opened by Next and returns any close error.
 	Close() error
 }
 

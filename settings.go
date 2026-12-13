@@ -69,12 +69,13 @@ type Settings interface {
 	// database.
 	MaxOpenConns() int
 
-	// SetMaxTransactionRetries sets the number of times a transaction can
-	// be retried.
+	// SetMaxTransactionRetries sets the maximum total number of SQL
+	// transaction attempts, including the initial attempt.
 	SetMaxTransactionRetries(int)
 
-	// MaxTransactionRetries returns the maximum number of times a
-	// transaction can be retried.
+	// MaxTransactionRetries returns the maximum total number of SQL
+	// transaction attempts, including the initial attempt. A value set
+	// below 1 is reported as 1.
 	MaxTransactionRetries() int
 }
 

@@ -42,6 +42,7 @@ func TestNewTransactionStopsPendingBegin(t *testing.T) {
 		if deadline {
 			name, wantErr = "deadline", context.DeadlineExceeded
 		}
+
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				started := make(chan struct{})
@@ -55,6 +56,7 @@ func TestNewTransactionStopsPendingBegin(t *testing.T) {
 						return acquisitionTx{}, nil
 					}
 				})
+
 				var ctx context.Context
 				var cancel context.CancelFunc
 				if deadline {
@@ -63,8 +65,10 @@ func TestNewTransactionStopsPendingBegin(t *testing.T) {
 					ctx, cancel = context.WithCancel(context.Background())
 				}
 				defer cancel()
+
 				done := make(chan error, 1)
 				go func() { done <- beginWithContext(sess, ctx) }()
+
 				<-started
 				if deadline {
 					time.Sleep(time.Second)
@@ -72,6 +76,7 @@ func TestNewTransactionStopsPendingBegin(t *testing.T) {
 					cancel()
 				}
 				synctest.Wait()
+
 				select {
 				case err := <-done:
 					if !errors.Is(err, wantErr) {
@@ -154,6 +159,7 @@ func TestTransactionCancellationStopsRetryWaits(t *testing.T) {
 				start := time.Now()
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
+
 				var attempts atomic.Int32
 				sess := newAcquisitionSession(t, func(context.Context, driver.TxOptions) (driver.Tx, error) {
 					attempts.Add(1)
@@ -165,6 +171,7 @@ func TestTransactionCancellationStopsRetryWaits(t *testing.T) {
 				sess.(*sessionWithContext).adapter = transactionContextAdapter{}
 				sess.(*sessionWithContext).Settings = db.NewSettings()
 				sess.SetMaxTransactionRetries(3)
+
 				done := make(chan error, 1)
 				go func() {
 					done <- sess.TxContext(ctx, func(db.Session) error { return errTransactionRetry }, nil)
@@ -173,6 +180,7 @@ func TestTransactionCancellationStopsRetryWaits(t *testing.T) {
 				if got := attempts.Load(); got != 1 {
 					t.Errorf("attempts before cancellation = %d, want 1", got)
 				}
+
 				cancel()
 				synctest.Wait()
 				if err := <-done; !errors.Is(err, context.Canceled) {
@@ -203,6 +211,7 @@ func TestNewTransactionRejectsLateBeginAfterCancellation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
+
 		started := make(chan struct{})
 		release := make(chan struct{})
 		rolledBack := make(chan struct{})
@@ -211,6 +220,7 @@ func TestNewTransactionRejectsLateBeginAfterCancellation(t *testing.T) {
 			<-release
 			return rollbackTrackingTx{rolledBack: rolledBack}, nil
 		})
+
 		type result struct {
 			tx  Session
 			err error
@@ -220,9 +230,11 @@ func TestNewTransactionRejectsLateBeginAfterCancellation(t *testing.T) {
 			tx, err := sess.NewTransaction(ctx, nil)
 			done <- result{tx, err}
 		}()
+
 		<-started
 		cancel()
 		close(release)
+
 		got := <-done
 		if got.tx != nil {
 			defer got.tx.Close()
@@ -233,6 +245,7 @@ func TestNewTransactionRejectsLateBeginAfterCancellation(t *testing.T) {
 			t.Errorf("begin error = %v, want context.Canceled", got.err)
 		}
 		synctest.Wait()
+
 		select {
 		case <-rolledBack:
 		default:
@@ -359,6 +372,7 @@ func TestTransactionEntryPointsUseEffectiveContext(t *testing.T) {
 				return acquisitionTx{}, nil
 			})
 			sess.(*sessionWithContext).adapter = transactionContextAdapter{}
+
 			if err := tc.invoke(sess.WithContext(sessionCtx)); err != tc.wantErr {
 				t.Errorf("entry point returned %v, want %v", err, tc.wantErr)
 			}

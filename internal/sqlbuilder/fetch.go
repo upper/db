@@ -135,6 +135,25 @@ func fetchRows(iter *iterator, dst interface{}) error {
 	return rows.Err()
 }
 
+// Field-specific conversions take precedence over session defaults.
+func scanTarget(field reflect.Value, session exprDB) interface{} {
+	if converter, ok := field.Interface().(valueConverter); ok {
+		wrapper := converter.ConvertValue(field.Addr().Interface())
+		return reflect.ValueOf(wrapper).Interface()
+	}
+
+	address := field.Addr().Interface()
+	if unmarshaler, ok := address.(db.Unmarshaler); ok {
+		return scanner{unmarshaler}
+	}
+
+	if converter, ok := session.(sessValueConverter); ok {
+		return converter.ConvertValue(address)
+	}
+
+	return address
+}
+
 func fetchResult(iter *iterator, itemT reflect.Type, columns []string) (reflect.Value, error) {
 
 	var item reflect.Value
@@ -165,40 +184,19 @@ func fetchResult(iter *iterator, itemT reflect.Type, columns []string) (reflect.
 		typeMap := Mapper.TypeMap(itemT)
 		fieldMap := typeMap.Names
 
-		for i, k := range columns {
-			fi, ok := fieldMap[k]
+		for i, column := range columns {
+			info, ok := fieldMap[column]
 			if !ok {
 				values[i] = new(interface{})
 				continue
 			}
 
-			// Check for deprecated jsonb tag.
-			if _, hasJSONBTag := fi.Options["jsonb"]; hasJSONBTag {
+			if _, hasJSONBTag := info.Options["jsonb"]; hasJSONBTag {
 				return item, errDeprecatedJSONBTag
 			}
 
-			f := reflectx.FieldByIndexes(item, fi.Index)
-
-			// TODO: type switch + scanner
-
-			if w, ok := f.Interface().(valueConverter); ok {
-				wrapper := w.ConvertValue(f.Addr().Interface())
-				z := reflect.ValueOf(wrapper)
-				values[i] = z.Interface()
-				continue
-			} else {
-				values[i] = f.Addr().Interface()
-			}
-
-			if unmarshaler, ok := values[i].(db.Unmarshaler); ok {
-				values[i] = scanner{unmarshaler}
-				continue
-			}
-
-			if converter, ok := iter.sess.(sessValueConverter); ok {
-				values[i] = converter.ConvertValue(values[i])
-				continue
-			}
+			field := reflectx.FieldByIndexes(item, info.Index)
+			values[i] = scanTarget(field, iter.sess)
 		}
 
 		if err = rows.Scan(values...); err != nil {

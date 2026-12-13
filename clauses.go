@@ -27,6 +27,8 @@ import (
 )
 
 // Selector represents a SELECT statement.
+// Methods that add or change clauses return a derived selector, so callers
+// can reuse the original selector to build other queries.
 type Selector interface {
 	// Columns defines which columns to retrive.
 	//
@@ -105,8 +107,8 @@ type Selector interface {
 	// argument does not satisfy any of those interfaces Where() will use
 	// fmt.Sprintf("%v", arg) to transform the type into a string.
 	//
-	// Subsequent calls to Where() will overwrite previously set conditions, if
-	// you want these new conditions to be appended use And() instead.
+	// Where appends conditions in the derived selector, as And does. Pass a
+	// single nil to clear the selector's earlier WHERE conditions.
 	Where(conds ...interface{}) Selector
 
 	// And appends more constraints to the WHERE clause without overwriting
@@ -247,6 +249,7 @@ type Selector interface {
 }
 
 // Inserter represents an INSERT statement.
+// Methods that add or change clauses return a derived inserter.
 type Inserter interface {
 	// Columns represents the COLUMNS clause.
 	//
@@ -286,9 +289,8 @@ type Inserter interface {
 	// database server.
 	Amend(func(queryIn string) (queryOut string)) Inserter
 
-	// Batch provies a BatchInserter that can be used to insert many elements at
-	// once by issuing several calls to Values(). It accepts a size parameter
-	// which defines the batch size. If size is < 1, the batch size is set to 1.
+	// Batch creates a BatchInserter that takes up to size queued rows per
+	// insert and can buffer size rows. Sizes below 1 are treated as 1.
 	Batch(size int) BatchInserter
 
 	// SQLExecer provides the Exec method.
@@ -308,9 +310,10 @@ type Inserter interface {
 
 // Deleter represents a DELETE statement.
 type Deleter interface {
-	// Where represents the WHERE clause.
+	// Where replaces the WHERE conditions in the derived deleter. Use And
+	// to append conditions. Passing a single nil panics when the query is built.
 	//
-	// See Selector.Where for documentation and usage examples.
+	// See Selector.Where for condition syntax and examples.
 	Where(...interface{}) Deleter
 
 	// And appends more constraints to the WHERE clause without overwriting
@@ -345,9 +348,10 @@ type Updater interface {
 	// Set represents the SET clause.
 	Set(...interface{}) Updater
 
-	// Where represents the WHERE clause.
+	// Where replaces the WHERE conditions in the derived updater. Use And
+	// to append conditions. Passing a single nil panics when the query is built.
 	//
-	// See Selector.Where for documentation and usage examples.
+	// See Selector.Where for condition syntax and examples.
 	Where(...interface{}) Updater
 
 	// And appends more constraints to the WHERE clause without overwriting
@@ -468,22 +472,27 @@ type ResultMapper interface {
 	One(dest interface{}) error
 }
 
-// BatchInserter provides an interface to do massive insertions in batches.
+// BatchInserter queues rows for insertion in batches. Values adds rows to the
+// same batch inserter. The caller drives execution with Wait or, for INSERT
+// statements that return rows, repeated calls to NextResult.
 type BatchInserter interface {
-	// Values pushes column values to be inserted as part of the batch.
-	// It discards input after a terminal batch error.
+	// Values queues one row and returns the batch inserter. If the queue is
+	// full, Values blocks until Wait or NextResult makes room or a terminal
+	// error occurs. Calls made after a terminal error discard their values.
 	Values(...interface{}) BatchInserter
 
-	// NextResult dumps the next slice of results to dst, which can mean having
-	// the IDs of all inserted elements in the batch. It returns false when
-	// there are no more results or a terminal batch error occurs.
+	// NextResult executes the next batch and stores its returned rows in the
+	// slice pointed to by dst. It returns false when input is exhausted or an
+	// error stops the batch. Check Err after NextResult returns false.
 	NextResult(dst interface{}) bool
 
-	// Done signals that no more elements are going to be added.
+	// Done signals that all rows have been queued. Call it once after the last
+	// Values call has returned, so the consumer can drain the final batch.
 	Done()
 
-	// Wait blocks until the whole batch is executed or the first error occurs.
-	// On error it returns immediately, even if the producer has yet to call Done.
+	// Wait drains the queue and executes each batch. It returns nil after
+	// Done has been called and all queued rows have been inserted. It returns
+	// the first error even if the producer has yet to call Done.
 	Wait() error
 
 	// Err returns the first error that occurred while executing the batch, or nil

@@ -1255,21 +1255,22 @@ func (s *SQLTestSuite) TestUpdateWithNullColumn() {
 func (s *SQLTestSuite) TestBatchInsert() {
 	sess := s.Session()
 
+	// Try batch sizes 0 through 16. A size of 0 uses single-row batches.
 	for batchSize := 0; batchSize < 17; batchSize++ {
 		err := sess.Collection("artist").Truncate()
 		s.Require().NoError(err)
 
-		q := sess.SQL().InsertInto("artist").Columns("name")
-
+		insert := sess.SQL().InsertInto("artist").Columns("name")
 		switch s.Adapter() {
 		case "postgresql", "cockroachdb":
-			q = q.Amend(func(query string) string {
+			insert = insert.Amend(func(query string) string {
 				return query + ` ON CONFLICT DO NOTHING`
 			})
 		}
 
-		batch := q.Batch(batchSize)
+		batch := insert.Batch(batchSize)
 
+		// Draw 0 to 20 rows independently of batch size, allowing partial batches.
 		totalItems := int(rand.Int31n(21))
 
 		go func() {
@@ -1283,14 +1284,16 @@ func (s *SQLTestSuite) TestBatchInsert() {
 		s.Require().NoError(err)
 		s.Require().NoError(batch.Err())
 
-		c, err := sess.Collection("artist").Find().Count()
+		rowCount, err := sess.Collection("artist").Find().Count()
 		s.Require().NoError(err)
-		s.Equal(uint64(totalItems), c)
+		s.Equal(uint64(totalItems), rowCount)
 
 		for i := 0; i < totalItems; i++ {
-			c, err := sess.Collection("artist").Find(db.Cond{"name": fmt.Sprintf("artist-%d", i)}).Count()
+			matchingRows, err := sess.Collection("artist").
+				Find(db.Cond{"name": fmt.Sprintf("artist-%d", i)}).
+				Count()
 			s.Require().NoError(err)
-			s.Equal(uint64(1), c)
+			s.Equal(uint64(1), matchingRows)
 		}
 	}
 }
@@ -1298,12 +1301,14 @@ func (s *SQLTestSuite) TestBatchInsert() {
 func (s *SQLTestSuite) TestBatchInsertNoColumns() {
 	sess := s.Session()
 
+	// Try batch sizes 0 through 16. A size of 0 uses single-row batches.
 	for batchSize := 0; batchSize < 17; batchSize++ {
 		err := sess.Collection("artist").Truncate()
 		s.Require().NoError(err)
 
 		batch := sess.SQL().InsertInto("artist").Batch(batchSize)
 
+		// Draw 0 to 20 rows independently of batch size, allowing partial batches.
 		totalItems := int(rand.Int31n(21))
 
 		go func() {
@@ -1320,14 +1325,16 @@ func (s *SQLTestSuite) TestBatchInsertNoColumns() {
 		s.Require().NoError(err)
 		s.Require().NoError(batch.Err())
 
-		c, err := sess.Collection("artist").Find().Count()
+		rowCount, err := sess.Collection("artist").Find().Count()
 		s.Require().NoError(err)
-		s.Equal(uint64(totalItems), c)
+		s.Equal(uint64(totalItems), rowCount)
 
 		for i := 0; i < totalItems; i++ {
-			c, err := sess.Collection("artist").Find(db.Cond{"name": fmt.Sprintf("artist-%d", i)}).Count()
+			matchingRows, err := sess.Collection("artist").
+				Find(db.Cond{"name": fmt.Sprintf("artist-%d", i)}).
+				Count()
 			s.Require().NoError(err)
-			s.Equal(uint64(1), c)
+			s.Equal(uint64(1), matchingRows)
 		}
 	}
 }
@@ -1346,9 +1353,14 @@ func (s *SQLTestSuite) TestBatchInsertReturningKeys() {
 	err := sess.Collection("artist").Truncate()
 	s.Require().NoError(err)
 
-	batchSize, totalItems := 7, 12
+	// Twelve rows require a full batch of seven and a final partial batch.
+	batchSize := 7
+	totalItems := 12
 
-	batch := sess.SQL().InsertInto("artist").Columns("name").Returning("id").Batch(batchSize)
+	batch := sess.SQL().InsertInto("artist").
+		Columns("name").
+		Returning("id").
+		Batch(batchSize)
 
 	go func() {
 		defer batch.Done()
@@ -1357,31 +1369,27 @@ func (s *SQLTestSuite) TestBatchInsertReturningKeys() {
 		}
 	}()
 
-	var keyMap []struct {
+	var returnedRows []struct {
 		ID int `db:"id"`
 	}
-	for batch.NextResult(&keyMap) {
-		// Each insertion must produce new keys.
-		s.True(len(keyMap) > 0)
-		s.True(len(keyMap) <= batchSize)
+	for batch.NextResult(&returnedRows) {
+		s.True(len(returnedRows) > 0)
+		s.True(len(returnedRows) <= batchSize)
 
-		// Find the elements we've just inserted
-		keys := make([]int, 0, len(keyMap))
-		for i := range keyMap {
-			keys = append(keys, keyMap[i].ID)
+		keys := make([]int, 0, len(returnedRows))
+		for i := range returnedRows {
+			keys = append(keys, returnedRows[i].ID)
 		}
 
-		// Make sure count matches.
-		c, err := sess.Collection("artist").Find(db.Cond{"id": keys}).Count()
+		matchingRows, err := sess.Collection("artist").Find(db.Cond{"id": keys}).Count()
 		s.Require().NoError(err)
-		s.Equal(uint64(len(keyMap)), c)
+		s.Equal(uint64(len(returnedRows)), matchingRows)
 	}
 	s.Require().NoError(batch.Err())
 
-	// Count all new elements
-	c, err := sess.Collection("artist").Find().Count()
+	rowCount, err := sess.Collection("artist").Find().Count()
 	s.Require().NoError(err)
-	s.Equal(uint64(totalItems), c)
+	s.Equal(uint64(totalItems), rowCount)
 }
 
 func (s *SQLTestSuite) TestPaginator() {
@@ -1809,10 +1817,7 @@ func (s *SQLTestSuite) TestExhaustConnectionPool() {
 			start := time.Now()
 			t.Logf("Tx: %d: NewTx", i)
 
-			expectError := false
-			if i%2 == 1 {
-				expectError = true
-			}
+			expectError := i%2 == 1
 
 			err := sess.Tx(func(tx db.Session) error {
 				t.Logf("Tx %d: OK (time to connect: %v)", i, time.Since(start))

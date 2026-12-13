@@ -1,6 +1,9 @@
 package sqlbuilder
 
 import (
+	"database/sql"
+	"database/sql/driver"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -35,4 +38,44 @@ func TestFetchRowsRejectsInvalidDestinations(t *testing.T) {
 			require.ErrorIs(t, fetchRows(iter, test.dst), test.want)
 		})
 	}
+}
+
+type scanSession struct{ exprDB }
+
+func (scanSession) ConvertValue(value interface{}) interface{} {
+	return &sql.NullString{}
+}
+
+type unmarshaledField string
+
+func (f *unmarshaledField) UnmarshalDB(value interface{}) error {
+	*f = unmarshaledField(value.(string))
+	return nil
+}
+
+type convertedField struct{ unmarshaledField }
+
+func (convertedField) ConvertValue(value interface{}) interface {
+	sql.Scanner
+	driver.Valuer
+} {
+	return &sql.NullInt64{}
+}
+
+func TestScanTargetPrecedence(t *testing.T) {
+	session := scanSession{}
+
+	var converted convertedField
+	target := scanTarget(reflect.ValueOf(&converted).Elem(), session)
+	require.IsType(t, &sql.NullInt64{}, target)
+
+	var custom unmarshaledField
+	target = scanTarget(reflect.ValueOf(&custom).Elem(), session)
+	require.NoError(t, target.(sql.Scanner).Scan("custom"))
+	require.Equal(t, unmarshaledField("custom"), custom)
+
+	var plain string
+	field := reflect.ValueOf(&plain).Elem()
+	require.IsType(t, &sql.NullString{}, scanTarget(field, session))
+	require.Same(t, &plain, scanTarget(field, nil))
 }

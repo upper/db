@@ -13,6 +13,7 @@ func TestPrepareForDisplay(t *testing.T) {
 		In  string
 		Out string
 	}{
+		// Whitespace normalization
 		{
 			In:  "12345",
 			Out: "12345",
@@ -45,6 +46,8 @@ func TestPrepareForDisplay(t *testing.T) {
 			In:  "1  2  3 4 5",
 			Out: "1 2 3 4 5",
 		},
+
+		// Placeholder numbering
 		{
 			In:  "?",
 			Out: "$1",
@@ -66,9 +69,12 @@ func TestPrepareForDisplay(t *testing.T) {
 			Out: "$1$2$3",
 		},
 	}
+
 	for i, sample := range samples {
 		t.Run(fmt.Sprintf("sample %d", i), func(t *testing.T) {
-			assert.Equal(t, sample.Out, prepareQueryForDisplay(sample.In))
+			display := prepareQueryForDisplay(sample.In)
+
+			assert.Equal(t, sample.Out, display)
 		})
 	}
 }
