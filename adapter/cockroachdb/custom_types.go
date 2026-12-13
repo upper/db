@@ -32,7 +32,7 @@ import (
 )
 
 // JSONBMap represents a map of interfaces with string keys
-// (`map[string]interface{}`) that is compatible with PostgreSQL's JSONB type.
+// (`map[string]interface{}`) that is compatible with CockroachDB's JSONB type.
 // JSONBMap satisfies sqlbuilder.ScannerValuer.
 type JSONBMap map[string]interface{}
 
@@ -48,7 +48,7 @@ func (m *JSONBMap) Scan(src interface{}) error {
 }
 
 // JSONBArray represents an array of any type (`[]interface{}`) that is
-// compatible with PostgreSQL's JSONB type. JSONBArray satisfies
+// compatible with CockroachDB's JSONB type. JSONBArray satisfies
 // sqlbuilder.ScannerValuer.
 type JSONBArray []interface{}
 
@@ -75,19 +75,18 @@ func ScanJSONB(dst interface{}, src interface{}) error {
 	return v.Scan(src)
 }
 
-// EncodeJSONB is deprecated and going to be removed. Use ScanJSONB instead.
+// EncodeJSONB is deprecated and will be removed. Use JSONBValue instead.
 func EncodeJSONB(i interface{}) (driver.Value, error) {
 	return JSONBValue(i)
 }
 
-// DecodeJSONB is deprecated and going to be removed. Use JSONBValue instead.
+// DecodeJSONB is deprecated and will be removed. Use ScanJSONB instead.
 func DecodeJSONB(dst interface{}, src interface{}) error {
 	return ScanJSONB(dst, src)
 }
 
-// JSONBConverter provides a helper method WrapValue that satisfies
-// sqlbuilder.ValueWrapper, can be used to encode Go structs into JSONB
-// PostgreSQL types and vice versa.
+// JSONBConverter provides a ConvertValue method that wraps a Go value
+// for reading and writing JSONB data.
 //
 // Example:
 //

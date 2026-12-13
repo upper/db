@@ -30,40 +30,27 @@ import (
 // Methods that add or change clauses return a derived selector, so callers
 // can reuse the original selector to build other queries.
 type Selector interface {
-	// Columns defines which columns to retrive.
+	// Columns specifies the columns to retrieve. Use From to select a table.
 	//
-	// You should call From() after Columns() if you want to query data from an
-	// specific table.
+	//   s.Columns("name", "last_name").From("people")
 	//
-	//   s.Columns("name", "last_name").From(...)
-	//
-	// It is also possible to use an alias for the column, this could be handy if
-	// you plan to use the alias later, use the "AS" keyword to denote an alias.
+	// Use AS or a space to give a column an alias.
 	//
 	//   s.Columns("name AS n")
-	//
-	// or the shortcut:
-	//
 	//   s.Columns("name n")
 	//
-	// If you don't want the column to be escaped use the db.Raw
-	// function.
+	// Use db.Raw for a literal SQL expression. With db.Func, wrap column
+	// names in db.Raw so they are treated as identifiers rather than values.
 	//
 	//   s.Columns(db.Raw("MAX(id)"))
-	//
-	// The above statement is equivalent to:
-	//
-	//   s.Columns(db.Func("MAX", "id"))
+	//   s.Columns(db.Func("MAX", db.Raw("id")))
 	Columns(columns ...interface{}) Selector
 
-	// From represents a FROM clause and is tipically used after Columns().
-	//
-	// FROM defines from which table data is going to be retrieved
+	// From specifies the tables to query.
 	//
 	//   s.Columns(...).From("people")
 	//
-	// It is also possible to use an alias for the table, this could be handy if
-	// you plan to use the alias later:
+	// Use AS to give a table an alias.
 	//
 	//   s.Columns(...).From("people AS p").Where("p.name = ?", ...)
 	//
@@ -72,22 +59,15 @@ type Selector interface {
 	//   s.Columns(...).From("people p").Where("p.name = ?", ...)
 	From(tables ...interface{}) Selector
 
-	// Distict represents a DISTINCT clause
-	//
-	// DISTINCT is used to ask the database to return only values that are
-	// different.
+	// Distinct requests distinct rows and appends any supplied columns
+	// to the select list.
 	Distinct(columns ...interface{}) Selector
 
 	// As defines an alias for a table.
 	As(string) Selector
 
-	// Where specifies the conditions that columns must match in order to be
-	// retrieved.
-	//
-	// Where accepts raw strings and fmt.Stringer to define conditions and
-	// interface{} to specify parameters. Be careful not to embed any parameters
-	// within the SQL part as that could lead to security problems. You can use
-	// que question mark (?) as placeholder for parameters.
+	// Where filters rows. To avoid SQL injection, use ? placeholders and pass
+	// the corresponding values as separate arguments.
 	//
 	//   s.Where("name = ?", "max")
 	//
@@ -95,24 +75,15 @@ type Selector interface {
 	//
 	//   s.Where("last_name IS NULL")
 	//
-	// You can also use other types of parameters besides only strings, like:
+	// Arguments can include non-string values such as booleans and times.
 	//
 	//   s.Where("online = ? AND last_logged <= ?", true, time.Now())
-	//
-	// and Where() will transform them into strings before feeding them to the
-	// database.
-	//
-	// When an unknown type is provided, Where() will first try to match it with
-	// the Marshaler interface, then with fmt.Stringer and finally, if the
-	// argument does not satisfy any of those interfaces Where() will use
-	// fmt.Sprintf("%v", arg) to transform the type into a string.
 	//
 	// Where appends conditions in the derived selector, as And does. Pass a
 	// single nil to clear the selector's earlier WHERE conditions.
 	Where(conds ...interface{}) Selector
 
-	// And appends more constraints to the WHERE clause without overwriting
-	// conditions that have been already set.
+	// And appends conditions to the WHERE clause.
 	And(conds ...interface{}) Selector
 
 	// GroupBy represents a GROUP BY statement.
@@ -129,18 +100,15 @@ type Selector interface {
 
 	// Having(...interface{}) Selector
 
-	// OrderBy represents a ORDER BY statement.
+	// OrderBy specifies how to sort the results.
 	//
-	// ORDER BY is used to define which columns are going to be used to sort
-	// results.
-	//
-	// Use the column name to sort results in ascendent order.
+	// Use the column name to sort results in ascending order.
 	//
 	//   // "last_name" ASC
 	//   s.OrderBy("last_name")
 	//
 	// Prefix the column name with the minus sign (-) to sort results in
-	// descendent order.
+	// descending order.
 	//
 	//   // "last_name" DESC
 	//   s.OrderBy("-last_name")
@@ -183,9 +151,7 @@ type Selector interface {
 	// LeftJoin is like Join() but with LEFT JOIN.
 	LeftJoin(...interface{}) Selector
 
-	// Using represents the USING clause.
-	//
-	// USING is used to specifiy columns to join results.
+	// Using specifies the columns shared by the joined tables.
 	//
 	//   s.LeftJoin(...).Using("country_id")
 	Using(...interface{}) Selector
@@ -240,8 +206,7 @@ type Selector interface {
 	// ResultMapper provides methods to retrieve and map results.
 	ResultMapper
 
-	// fmt.Stringer provides `String() string`, you can use `String()` to compile
-	// the `Selector` into a string.
+	// String returns the SQL for the SELECT statement.
 	fmt.Stringer
 
 	// Arguments returns the arguments that are prepared for this query.
@@ -303,8 +268,7 @@ type Inserter interface {
 	// that support such feature (e.g.: queries with Returning).
 	SQLGetter
 
-	// fmt.Stringer provides `String() string`, you can use `String()` to compile
-	// the `Inserter` into a string.
+	// String returns the SQL for the INSERT statement.
 	fmt.Stringer
 }
 
@@ -316,8 +280,7 @@ type Deleter interface {
 	// See Selector.Where for condition syntax and examples.
 	Where(...interface{}) Deleter
 
-	// And appends more constraints to the WHERE clause without overwriting
-	// conditions that have been already set.
+	// And appends conditions to the WHERE clause.
 	And(conds ...interface{}) Deleter
 
 	// Limit represents the LIMIT clause.
@@ -335,8 +298,7 @@ type Deleter interface {
 	// SQLExecer provides the Exec method.
 	SQLExecer
 
-	// fmt.Stringer provides `String() string`, you can use `String()` to compile
-	// the `Inserter` into a string.
+	// String returns the SQL for the DELETE statement.
 	fmt.Stringer
 
 	// Arguments returns the arguments that are prepared for this query.
@@ -354,8 +316,7 @@ type Updater interface {
 	// See Selector.Where for condition syntax and examples.
 	Where(...interface{}) Updater
 
-	// And appends more constraints to the WHERE clause without overwriting
-	// conditions that have been already set.
+	// And appends conditions to the WHERE clause.
 	And(conds ...interface{}) Updater
 
 	// Limit represents the LIMIT parameter.
@@ -369,8 +330,7 @@ type Updater interface {
 	// SQLExecer provides the Exec method.
 	SQLExecer
 
-	// fmt.Stringer provides `String() string`, you can use `String()` to compile
-	// the `Inserter` into a string.
+	// String returns the SQL for the UPDATE statement.
 	fmt.Stringer
 
 	// Arguments returns the arguments that are prepared for this query.
@@ -408,7 +368,7 @@ type Paginator interface {
 	NextPage(cursorValue interface{}) Paginator
 
 	// PrevPage returns the previous page according to the cursor. It expects a
-	// cursorValue, which is the value the cursor column has on the fist item of
+	// cursorValue, which is the value the cursor column has on the first item of
 	// the current result set (upper bound).
 	//
 	// Example:
@@ -429,19 +389,16 @@ type Paginator interface {
 	// results.
 	SQLGetter
 
-	// Iterator provides methods to iterate over the results returned by the
-	// Selector.
+	// Iterator returns an iterator over the current page.
 	Iterator() Iterator
 
-	// IteratorContext provides methods to iterate over the results returned by
-	// the Selector.
+	// IteratorContext returns an iterator over the current page using ctx.
 	IteratorContext(ctx context.Context) Iterator
 
 	// ResultMapper provides methods to retrieve and map results.
 	ResultMapper
 
-	// fmt.Stringer provides `String() string`, you can use `String()` to compile
-	// the `Selector` into a string.
+	// String returns the SQL query for the current page.
 	fmt.Stringer
 
 	// Arguments returns the arguments that are prepared for this query.

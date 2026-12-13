@@ -23,7 +23,7 @@ type Stmt struct {
 	dead  bool
 }
 
-// NewStatement creates an returns an opened statement
+// NewStatement wraps a prepared statement and records its query.
 func NewStatement(stmt *sql.Stmt, query string) *Stmt {
 	s := &Stmt{
 		Stmt:  stmt,

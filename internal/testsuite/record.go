@@ -375,7 +375,7 @@ func (s *RecordTestSuite) TestInheritedTx() {
 	err = tx.Save(&User{Username: "Cool-2"})
 	s.Require().NoError(err)
 
-	// And a value that is going to be commited.
+	// Save a value to commit with the transaction.
 	err = tx.Save(&Account{Name: "Commited!"})
 	s.Require().NoError(err)
 

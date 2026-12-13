@@ -97,8 +97,7 @@ func (c *Cache) Read(h Hashable) (string, bool) {
 	return "", false
 }
 
-// ReadRaw attempts to retrieve a cached value as an interface{}, if the value
-// does not exists returns nil and false.
+// ReadRaw returns the cached value and true, or nil and false on a miss.
 func (c *Cache) ReadRaw(h Hashable) (interface{}, bool) {
 	return c.ReadKey(h.Hash())
 }
@@ -115,7 +114,7 @@ func (c *keyCache[K]) ReadKey(key K) (interface{}, bool) {
 	return nil, false
 }
 
-// Write stores a value in memory. If the value already exists its overwritten.
+// Write stores the value, replacing any previous value for the same key.
 func (c *Cache) Write(h Hashable, value interface{}) {
 	c.WriteKey(h.Hash(), value)
 }

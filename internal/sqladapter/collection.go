@@ -11,8 +11,8 @@ import (
 
 // CollectionAdapter defines methods to be implemented by SQL adapters.
 type CollectionAdapter interface {
-	// Insert prepares and executes an INSERT statament. When the item is
-	// succefully added, Insert returns a unique identifier of the newly added
+	// Insert prepares and executes an INSERT statement. When the item is
+	// successfully added, Insert returns a unique identifier of the newly added
 	// element (or nil if the unique identifier couldn't be determined).
 	Insert(Collection, interface{}) (interface{}, error)
 }
@@ -53,7 +53,7 @@ type Collection interface {
 	// PrimaryKeys returns the names of all primary keys in the table.
 	PrimaryKeys() ([]string, error)
 
-	// SQLBuilder returns a db.SQL instance.
+	// SQL returns the SQL builder for the collection.
 	SQL() db.SQL
 }
 
@@ -211,12 +211,12 @@ func (c *collectionWithSession) InsertReturning(item interface{}) error {
 	if len(pks) > 1 {
 		newItemRes = col.Find(id)
 	} else {
-		// We have one primary key, build a explicit db.Cond with it to prevent
+		// For a single primary key, build an explicit db.Cond with it to prevent
 		// string keys to be considered as raw conditions.
 		newItemRes = col.Find(db.Cond{pks[0]: id}) // We already checked that pks is not empty, so pks[0] is defined.
 	}
 
-	// Fetch the row that was just interted into newItem
+	// Load the newly inserted row into newItem.
 	err = newItemRes.One(newItem)
 	if err != nil {
 		return err

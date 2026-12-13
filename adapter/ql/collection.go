@@ -64,8 +64,7 @@ func (*collectionAdapter) FilterConds(conds ...interface{}) []interface{} {
 	if len(conds) == 1 {
 		switch conds[0].(type) {
 		case int, int64, uint, uint64:
-			// This is an special QL index, I'm not sure if it allows the user to
-			// create special indexes with custom names.
+			// Use the QL id() function to match the row identifier.
 			conds[0] = db.Cond{"id()": db.Eq(conds[0])}
 		}
 	}

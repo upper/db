@@ -27,7 +27,7 @@ import (
 	"github.com/upper/db/v4/internal/adapter"
 )
 
-// AndExpr represents an expression joined by a logical conjuction (AND).
+// AndExpr represents an expression joined by a logical conjunction (AND).
 type AndExpr struct {
 	*adapter.LogicalExprGroup
 }
@@ -45,7 +45,7 @@ func (a *AndExpr) And(andConds ...LogicalExpr) *AndExpr {
 	return &AndExpr{a.LogicalExprGroup.Frame(fn)}
 }
 
-// Empty returns false if the expressions has zero conditions.
+// Empty reports whether the group has no conditions.
 func (a *AndExpr) Empty() bool {
 	return a.LogicalExprGroup.Empty()
 }

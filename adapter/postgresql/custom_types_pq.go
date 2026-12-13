@@ -38,9 +38,7 @@ import (
 	"github.com/lib/pq"
 )
 
-// JSONB represents a PostgreSQL's JSONB value:
-// https://www.postgresql.org/docs/9.6/static/datatype-json.html. JSONB
-// satisfies sqlbuilder.ScannerValuer.
+// JSONB wraps a Go value for reading and writing JSONB data.
 type JSONB struct {
 	Data interface{}
 }
@@ -105,9 +103,8 @@ func (j JSONB) Value() (driver.Value, error) {
 	return string(b), nil
 }
 
-// StringArray represents a one-dimensional array of strings (`[]string{}`)
-// that is compatible with PostgreSQL's text array (`text[]`). StringArray
-// satisfies sqlbuilder.ScannerValuer.
+// StringArray represents a one-dimensional PostgreSQL text array
+// as a slice of strings.
 type StringArray pq.StringArray
 
 // Value satisfies the driver.Valuer interface.
@@ -125,9 +122,8 @@ func (a *StringArray) Scan(src interface{}) error {
 	return nil
 }
 
-// Int64Array represents a one-dimensional array of int64s (`[]int64{}`) that
-// is compatible with PostgreSQL's integer array (`integer[]`). Int64Array
-// satisfies sqlbuilder.ScannerValuer.
+// Int64Array represents a one-dimensional PostgreSQL bigint array
+// as a slice of 64-bit integers.
 type Int64Array pq.Int64Array
 
 // Value satisfies the driver.Valuer interface.
@@ -145,9 +141,8 @@ func (i *Int64Array) Scan(src interface{}) error {
 	return nil
 }
 
-// Float64Array represents a one-dimensional array of float64s (`[]float64{}`)
-// that is compatible with PostgreSQL's double precision array (`double
-// precision[]`). Float64Array satisfies sqlbuilder.ScannerValuer.
+// Float64Array represents a one-dimensional PostgreSQL double precision array
+// as a slice of 64-bit floats.
 type Float64Array pq.Float64Array
 
 // Value satisfies the driver.Valuer interface.
@@ -165,9 +160,8 @@ func (f *Float64Array) Scan(src interface{}) error {
 	return nil
 }
 
-// Float32Array represents a one-dimensional array of float32s (`[]float32{}`)
-// that is compatible with PostgreSQL's double precision array (`double
-// precision[]`). Float32Array satisfies sqlbuilder.ScannerValuer.
+// Float32Array represents a one-dimensional PostgreSQL real array
+// as a slice of 32-bit floats.
 type Float32Array pq.Float32Array
 
 // Value satisfies the driver.Valuer interface.
@@ -185,9 +179,8 @@ func (f *Float32Array) Scan(src interface{}) error {
 	return nil
 }
 
-// BoolArray represents a one-dimensional array of int64s (`[]bool{}`) that
-// is compatible with PostgreSQL's boolean type (`boolean[]`). BoolArray
-// satisfies sqlbuilder.ScannerValuer.
+// BoolArray represents a one-dimensional PostgreSQL boolean array
+// as a slice of booleans.
 type BoolArray pq.BoolArray
 
 // Value satisfies the driver.Valuer interface.

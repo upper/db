@@ -448,7 +448,7 @@ func (s *GenericTestSuite) TestOddEven() {
 	}
 	s.Require().NoError(res.Err())
 
-	// Testing omision tag.
+	// The db:"-" tag excludes Value from the scan.
 	res = col.Find()
 
 	var item4 struct {

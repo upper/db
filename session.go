@@ -63,8 +63,7 @@ type Session interface {
 
 	// Driver returns the underlying driver of the adapter as an interface.
 	//
-	// In order to actually use the driver, the `interface{}` value needs to be
-	// casted into the appropriate type.
+	// Use a type assertion to access the underlying driver.
 	//
 	// Example:
 	//  internalSQLDriver := sess.Driver().(*sql.DB)

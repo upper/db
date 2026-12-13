@@ -41,7 +41,7 @@ func (tu *templateWithUtils) PlaceholderValue(in interface{}) (exql.Fragment, []
 	}
 }
 
-// toWhereWithArguments converts the given parameters into a exql.Where value.
+// toWhereWithArguments converts a condition into a WHERE clause and its arguments.
 func (tu *templateWithUtils) toWhereWithArguments(term interface{}) (where exql.Where, args []interface{}) {
 	args = []interface{}{}
 

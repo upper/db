@@ -74,8 +74,7 @@ type Result interface {
 	// `Offset()` and `Limit()` are not honoured by `Count()`
 	Count() (uint64, error)
 
-	// Exists returns true if at least one item on the collection exists. False
-	// otherwise.
+	// Exists reports whether any item matches the query.
 	Exists() (bool, error)
 
 	// Next fetches the next result into a pointer to a struct or map. It
@@ -157,7 +156,7 @@ type Result interface {
 
 	// PrevPage returns the previous results page according to the cursor. It
 	// expects a cursorValue, which is the value the cursor column had on the
-	// fist item of the current result set.
+	// first item of the current result set.
 	//
 	// Example:
 	//
@@ -183,7 +182,7 @@ type Result interface {
 	Close() error
 }
 
-// InsertResult provides infomation about an insert operation.
+// InsertResult provides information about an insert operation.
 type InsertResult interface {
 	// ID returns the ID of the newly inserted record.
 	ID() ID

@@ -44,17 +44,17 @@ func (r RawExpr) String() string {
 	return r.Raw()
 }
 
-// Expressions returns a logical expressio.n
+// Expressions returns a slice containing the raw expression.
 func (r *RawExpr) Expressions() []LogicalExpr {
 	return []LogicalExpr{r}
 }
 
-// Operator returns the default compound operator.
+// Operator returns LogicalOperatorNone for a raw expression.
 func (r RawExpr) Operator() LogicalOperator {
 	return LogicalOperatorNone
 }
 
-// Empty return false if this struct has no value.
+// Empty reports whether the raw expression is an empty string.
 func (r *RawExpr) Empty() bool {
 	return r.value == ""
 }

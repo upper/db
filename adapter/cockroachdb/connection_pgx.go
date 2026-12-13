@@ -30,7 +30,7 @@ import (
 	"strings"
 )
 
-// String reassembles the parsed PostgreSQL connection URL into a valid DSN.
+// String formats the CockroachDB connection settings as a DSN.
 func (c ConnectionURL) String() (s string) {
 	u := []string{}
 
