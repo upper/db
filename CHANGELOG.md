@@ -3,6 +3,18 @@
 This file lists notable changes to upper/db, starting with v4.19.0. For older
 releases, see the [GitHub releases](https://github.com/upper/db/releases).
 
+## v4.19.7 - 2026-12-12
+
+### Changed
+
+- Clarified when batch inserts execute, how to check for iteration errors,
+  and when callers must close a cursor.
+- Documented how `Where` handles existing conditions on SQL selectors,
+  updaters, and deleters. Clarified that `MaxTransactionRetries` counts
+  the initial SQL transaction attempt.
+- Simplified SQL row scanning, cache hashing, and MongoDB query logging.
+  This release requires no application changes.
+
 ## v4.19.6 - 2026-12-10
 
 ### Fixed

@@ -49,51 +49,33 @@ func AddToHash(h uint64, in ...interface{}) uint64 {
 func addToHash(h uint64, in interface{}) uint64 {
 	switch v := in.(type) {
 	case uint64:
-		return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeInt), v)
+		return addIntegerToHash(h, v)
 	case uint32:
-		return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeInt), uint64(v))
+		return addIntegerToHash(h, v)
 	case uint16:
-		return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeInt), uint64(v))
+		return addIntegerToHash(h, v)
 	case uint8:
-		return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeInt), uint64(v))
+		return addIntegerToHash(h, v)
 	case uint:
-		return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeInt), uint64(v))
+		return addIntegerToHash(h, v)
+
 	case int64:
-		if v < 0 {
-			return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeSignedInt), uint64(-v))
-		} else {
-			return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeInt), uint64(v))
-		}
+		return addIntegerToHash(h, v)
 	case int32:
-		if v < 0 {
-			return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeSignedInt), uint64(-v))
-		} else {
-			return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeInt), uint64(v))
-		}
+		return addIntegerToHash(h, v)
 	case int16:
-		if v < 0 {
-			return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeSignedInt), uint64(-v))
-		} else {
-			return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeInt), uint64(v))
-		}
+		return addIntegerToHash(h, v)
 	case int8:
-		if v < 0 {
-			return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeSignedInt), uint64(-v))
-		} else {
-			return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeInt), uint64(v))
-		}
+		return addIntegerToHash(h, v)
 	case int:
-		if v < 0 {
-			return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeSignedInt), uint64(-v))
-		} else {
-			return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeInt), uint64(v))
-		}
+		return addIntegerToHash(h, v)
+
 	case bool:
+		h = fnv1a.AddUint64(h, hashTypeBool)
 		if v {
-			return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeBool), 1)
-		} else {
-			return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeBool), 2)
+			return fnv1a.AddUint64(h, 1)
 		}
+		return fnv1a.AddUint64(h, 2)
 	case string:
 		return fnv1a.AddString64(fnv1a.AddUint64(h, hashTypeString), v)
 	case Hashable:
@@ -106,4 +88,12 @@ func addToHash(h uint64, in interface{}) uint64 {
 	default:
 		panic(fmt.Sprintf("unsupported value type %T", in))
 	}
+}
+
+func addIntegerToHash[T int | int8 | int16 | int32 | int64 | uint | uint8 | uint16 | uint32 | uint64](h uint64, v T) uint64 {
+	if v < 0 {
+		// Negate at the original width to preserve the encoding of signed minima.
+		return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeSignedInt), uint64(-v))
+	}
+	return fnv1a.AddUint64(fnv1a.AddUint64(h, hashTypeInt), uint64(v))
 }

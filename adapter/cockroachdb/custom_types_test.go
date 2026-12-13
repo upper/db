@@ -22,6 +22,7 @@ func TestScanJSONB(t *testing.T) {
 		assert.Equal(t, float64(1), a.V)
 		assert.Equal(t, 5, a.X)
 	}
+
 	{
 		a := testStruct{}
 		err := ScanJSONB(&a, []byte(`{"x": 5, "z": "Hello", "v": null}`))
@@ -30,6 +31,7 @@ func TestScanJSONB(t *testing.T) {
 		assert.Equal(t, nil, a.V)
 		assert.Equal(t, 5, a.X)
 	}
+
 	{
 		a := testStruct{}
 		err := ScanJSONB(&a, []byte(`{"x": 5, "z": "Hello"}`))
@@ -38,24 +40,28 @@ func TestScanJSONB(t *testing.T) {
 		assert.Equal(t, nil, a.V)
 		assert.Equal(t, 5, a.X)
 	}
+
 	{
 		a := testStruct{}
 		err := ScanJSONB(&a, []byte(`{"v": "Hello"}`))
 		assert.NoError(t, err)
 		assert.Equal(t, "Hello", a.V)
 	}
+
 	{
 		a := testStruct{}
 		err := ScanJSONB(&a, []byte(`{"v": true}`))
 		assert.NoError(t, err)
 		assert.Equal(t, true, a.V)
 	}
+
 	{
 		a := testStruct{}
 		err := ScanJSONB(&a, []byte(`{}`))
 		assert.NoError(t, err)
 		assert.Equal(t, nil, a.V)
 	}
+
 	{
 		a := []*testStruct{}
 		err := json.Unmarshal([]byte(`[{}]`), &a)
@@ -63,6 +69,7 @@ func TestScanJSONB(t *testing.T) {
 		assert.Equal(t, 1, len(a))
 		assert.Nil(t, a[0].V)
 	}
+
 	{
 		a := []*testStruct{}
 		err := json.Unmarshal([]byte(`[{"v": true}]`), &a)
@@ -70,6 +77,7 @@ func TestScanJSONB(t *testing.T) {
 		assert.Equal(t, 1, len(a))
 		assert.Equal(t, true, a[0].V)
 	}
+
 	{
 		a := []*testStruct{}
 		err := json.Unmarshal([]byte(`[{"v": null}]`), &a)
@@ -77,6 +85,7 @@ func TestScanJSONB(t *testing.T) {
 		assert.Equal(t, 1, len(a))
 		assert.Nil(t, a[0].V)
 	}
+
 	{
 		a := []*testStruct{}
 		err := json.Unmarshal([]byte(`[{"v": 12.34}]`), &a)

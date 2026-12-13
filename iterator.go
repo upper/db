@@ -22,26 +22,35 @@
 package db
 
 // Iterator provides methods for iterating over query results.
+// When using Next or NextScan, call Close when finished, including on early
+// exit. The SQL iterator also closes its cursor when Next reaches exhaustion
+// or encounters a read or mapping error.
 type Iterator interface {
 	// ResultMapper provides methods to retrieve and map results.
 	ResultMapper
 
-	// Scan dumps the current result into the given pointer variable pointers.
+	// Scan copies the current row's columns into the destination pointers.
+	// Call Next with no arguments before Scan.
 	Scan(dest ...interface{}) error
 
-	// NextScan advances the iterator and performs Scan.
+	// NextScan advances the iterator and performs Scan. It returns
+	// ErrNoMoreRows on exhaustion, or the query, read or scan error on
+	// failure. A Scan error leaves the cursor open.
 	NextScan(dest ...interface{}) error
 
 	// ScanOne advances the iterator, performs Scan and closes the iterator.
 	ScanOne(dest ...interface{}) error
 
-	// Next dumps the current element into the given destination, which could be
-	// a pointer to either a map or a struct.
+	// Next advances to the next row. Pass no arguments to prepare for Scan,
+	// or pass one pointer to a map or struct to map the row immediately.
+	// Passing more than one destination fails.
+	// Check Err after Next returns false to distinguish exhaustion from failure.
 	Next(dest ...interface{}) bool
 
-	// Err returns the last error produced by the cursor.
+	// Err returns the error recorded by the iterator, or nil if none has
+	// been recorded. Check Scan and NextScan errors directly.
 	Err() error
 
-	// Close closes the iterator and frees up the cursor.
+	// Close releases the cursor and returns any close error.
 	Close() error
 }

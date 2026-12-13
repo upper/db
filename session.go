@@ -73,28 +73,28 @@ type Session interface {
 	// SQL returns a special interface for SQL databases.
 	SQL() SQL
 
-	// Tx creates a transaction block on the default database context and passes
-	// it to the function fn. If fn returns no error the transaction is commited,
-	// else the transaction is rolled back. After being commited or rolled back
-	// the transaction is closed automatically. SQL sessions return
-	// ErrAlreadyWithinTransaction if called from an active transaction.
+	// Tx runs fn in a transaction using the session's default context.
+	// See TxContext for completion, retry and adapter behavior.
 	Tx(fn func(sess Session) error) error
 
-	// TxContext creates a transaction block on the given context and passes it to
-	// the function fn. If fn returns no error the transaction is commited, else
-	// the transaction is rolled back. After being commited or rolled back the
-	// transaction is closed automatically. SQL sessions return
-	// ErrAlreadyWithinTransaction if called from an active transaction.
+	// TxContext runs fn in a transaction using ctx and opts. It attempts to
+	// commit if fn returns nil and rolls back if fn returns an error. The
+	// transaction is closed automatically.
+	//
+	// SQL adapters can retry after ErrTransactionAborted, so fn may run more
+	// than once. MaxTransactionRetries counts all attempts, including the
+	// initial attempt. SQL sessions return ErrAlreadyWithinTransaction when
+	// called from an active transaction. The MongoDB adapter returns
+	// ErrNotSupportedByAdapter.
 	TxContext(ctx context.Context, fn func(sess Session) error, opts *sql.TxOptions) error
 
-	// Context returns the context used as default for queries on this session
-	// and for new transactions.  If no context has been set, a default
-	// context.Background() is returned.
+	// Context returns the session's default context.
 	Context() context.Context
 
-	// WithContext returns the same session on a different default context. The
-	// session is identical to the original one in all ways except for the
-	// context.
+	// WithContext returns a session wrapper with ctx as its default context.
+	// The wrapper shares the underlying connection and settings with the
+	// original session. Closing the wrapper can close their shared connection.
+	// SQL sessions require a non-nil context.
 	WithContext(ctx context.Context) Session
 
 	Settings

@@ -624,29 +624,26 @@ func (r *resultQuery) debugQuery(action string) string {
 			query = fmt.Sprintf("%s.select(%v)", query, selectedFields)
 		}
 	}
+
 	if len(r.groupBy) > 0 {
-		escaped := make([]string, len(r.groupBy))
-		for i := range r.groupBy {
-			escaped[i] = string(mustJSON(r.groupBy[i]))
-		}
-		query = fmt.Sprintf("%s.groupBy(%v)", query, strings.Join(escaped, ", "))
+		query = fmt.Sprintf("%s.groupBy(%s)", query, joinJSONValues(r.groupBy))
 	}
 	if len(r.sort) > 0 {
-		escaped := make([]string, len(r.sort))
-		for i := range r.sort {
-			escaped[i] = string(mustJSON(r.sort[i]))
-		}
-		query = fmt.Sprintf("%s.sort(%s)", query, strings.Join(escaped, ", "))
+		query = fmt.Sprintf("%s.sort(%s)", query, joinJSONValues(r.sort))
 	}
 	return query
 }
 
-func mustJSON(in interface{}) (out []byte) {
-	out, err := json.Marshal(in)
-	if err != nil {
-		panic(err)
+func joinJSONValues[T any](values []T) string {
+	escaped := make([]string, len(values))
+	for i, value := range values {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			panic(err)
+		}
+		escaped[i] = string(encoded)
 	}
-	return out
+	return strings.Join(escaped, ", ")
 }
 
 func queryLog(status *db.QueryStatus) {

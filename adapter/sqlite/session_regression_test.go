@@ -56,20 +56,27 @@ func TestPreparedQueryReuse(t *testing.T) {
 		if enabled {
 			name = "cache_on"
 		}
+
 		t.Run(name+"/amendment", func(t *testing.T) {
 			s := openRegressionDB(t)
 			s.SetPreparedStatementCache(enabled)
 			base := s.SQL().SelectFrom("items").Columns("id")
+
 			for _, order := range []string{"ASC", "DESC"} {
-				q := base.Amend(func(sql string) string { return sql + " ORDER BY id " + order })
+				orderedQuery := base.Amend(func(sql string) string {
+					return sql + " ORDER BY id " + order
+				})
+
 				var rows []struct {
 					ID int `db:"id"`
 				}
-				require.NoError(t, q.All(&rows))
+				require.NoError(t, orderedQuery.All(&rows))
+
 				var ids []int
 				for _, row := range rows {
 					ids = append(ids, row.ID)
 				}
+
 				want := []int{1, 2, 3}
 				if order == "DESC" {
 					want = []int{3, 2, 1}
@@ -77,15 +84,22 @@ func TestPreparedQueryReuse(t *testing.T) {
 				require.Equal(t, want, ids, order)
 			}
 		})
+
 		t.Run(name+"/list_length", func(t *testing.T) {
 			s := openRegressionDB(t)
 			s.SetPreparedStatementCache(enabled)
-			for _, ids := range [][]int{{1}, {1, 2}} {
+
+			for _, ids := range [][]int{
+				{1},
+				{1, 2},
+			} {
 				row, err := s.SQL().QueryRow("SELECT COUNT(*) FROM items WHERE id IN ?", ids)
 				require.NoError(t, err)
-				var n int
-				require.NoError(t, row.Scan(&n))
-				require.Equal(t, len(ids), n)
+
+				var count int
+				require.NoError(t, row.Scan(&count))
+
+				require.Equal(t, len(ids), count)
 			}
 		})
 	}

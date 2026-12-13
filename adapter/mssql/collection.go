@@ -56,7 +56,6 @@ func (adt *collectionAdapter) Insert(col sqladapter.Collection, item interface{}
 
 	if hasKeys {
 		if adt.hasIdentityColumn == nil {
-			var hasIdentityColumn bool
 			var identityColumns int
 
 			row, err := col.SQL().QueryRow("SELECT COUNT(1) FROM sys.identity_columns WHERE OBJECT_NAME(object_id) = ?", col.Name())
@@ -69,10 +68,7 @@ func (adt *collectionAdapter) Insert(col sqladapter.Collection, item interface{}
 				return nil, err
 			}
 
-			if identityColumns > 0 {
-				hasIdentityColumn = true
-			}
-
+			hasIdentityColumn := identityColumns > 0
 			adt.hasIdentityColumn = &hasIdentityColumn
 		}
 
