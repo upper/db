@@ -30,6 +30,13 @@ var (
 	slowQueryThreshold          = time.Millisecond * 200
 	retryTransactionWaitTime    = time.Millisecond * 10
 	retryTransactionMaxWaitTime = time.Second * 1
+
+	// panicRollbackTimeout bounds how long TxContext waits for the rollback
+	// when its callback panics. A rollback is one round trip to the server,
+	// so three seconds leaves room for a loaded server while still returning
+	// control promptly when database/sql blocks the rollback forever (see
+	// rollbackWithin). Tests may shorten it.
+	panicRollbackTimeout = time.Second * 3
 )
 
 // hasCleanUp is implemented by structs that have a clean up routine that needs
@@ -715,6 +722,18 @@ func queryLog(status *db.QueryStatus) {
 	db.LC().Debug(status)
 }
 
+// checkConnected returns db.ErrNotConnected when the session has no database
+// handle, for example a transaction session used after its commit or rollback.
+func (sess *sessionWithContext) checkConnected() error {
+	sess.sqlDBMu.Lock()
+	defer sess.sqlDBMu.Unlock()
+
+	if sess.sqlDB == nil && sess.sqlTx == nil {
+		return db.ErrNotConnected
+	}
+	return nil
+}
+
 func (sess *sessionWithContext) StatementPrepare(ctx context.Context, stmt *exql.Statement) (sqlStmt *sql.Stmt, err error) {
 	var query string
 
@@ -729,6 +748,10 @@ func (sess *sessionWithContext) StatementPrepare(ctx context.Context, stmt *exql
 			Context:  ctx,
 		})
 	}(time.Now())
+
+	if err = sess.checkConnected(); err != nil {
+		return nil, err
+	}
 
 	query, _, err = sess.compileStatement(stmt, nil)
 	if err != nil {
@@ -796,6 +819,10 @@ func (sess *sessionWithContext) StatementExec(ctx context.Context, stmt *exql.St
 		queryLog(&status)
 	}(time.Now())
 
+	if err = sess.checkConnected(); err != nil {
+		return nil, err
+	}
+
 	if execer, ok := sess.adapter.(statementExecer); ok {
 		query, args, err = sess.compileStatement(stmt, args)
 		if err != nil {
@@ -849,6 +876,10 @@ func (sess *sessionWithContext) StatementQuery(ctx context.Context, stmt *exql.S
 		queryLog(&status)
 	}(time.Now())
 
+	if err = sess.checkConnected(); err != nil {
+		return nil, err
+	}
+
 	tx := sess.Transaction()
 
 	if sess.Settings.PreparedStatementCacheEnabled() && tx == nil {
@@ -893,6 +924,10 @@ func (sess *sessionWithContext) StatementQueryRow(ctx context.Context, stmt *exq
 		}
 		queryLog(&status)
 	}(time.Now())
+
+	if err = sess.checkConnected(); err != nil {
+		return nil, err
+	}
 
 	tx := sess.Transaction()
 
@@ -1052,38 +1087,44 @@ func waitForRetry(ctx context.Context, delay time.Duration) error {
 }
 
 // ReplaceWithDollarSign turns a SQL statement with '?' placeholders into
-// dollar placeholders, like $1, $2, ..., $n
+// dollar placeholders, like $1, $2, ..., $n, and writes "??" as a literal '?'.
+// A single '?' inside a quoted string is kept as it is when the quoting of the
+// statement is unambiguous (see exql.PlaceholderScanner). A '?' inside a
+// comment, and any '?' in a statement with dialect-specific syntax such as a
+// comment, a backslash or a backtick, is read as a placeholder.
 func ReplaceWithDollarSign(buf []byte) []byte {
 	z := bytes.Count(buf, []byte{'?'})
 	// the capacity is a quick estimation of the total memory required, this
 	// reduces reallocations
 	out := make([]byte, 0, len(buf)+z*3)
 
-	var i, k = 0, 1
-	for i < len(buf) {
-		if buf[i] == '?' {
-			out = append(out, buf[:i]...)
-			buf = buf[i+1:]
-			i = 0
+	var scan exql.PlaceholderScanner
+	k := 1
+	for {
+		i, quoted := scan.Next(buf)
+		if i < 0 {
+			break
+		}
+		out = append(out, buf[:i]...)
+		buf = buf[i+1:]
 
-			if len(buf) > 0 && buf[0] == '?' {
-				out = append(out, '?')
-				buf = buf[1:]
-				continue
-			}
-
-			out = append(out, '$')
-			out = append(out, []byte(strconv.Itoa(k))...)
-			k = k + 1
+		if len(buf) > 0 && buf[0] == '?' {
+			out = append(out, '?')
+			buf = buf[1:]
 			continue
 		}
-		i = i + 1
+
+		if quoted {
+			out = append(out, '?')
+			continue
+		}
+
+		out = append(out, '$')
+		out = strconv.AppendInt(out, int64(k), 10)
+		k = k + 1
 	}
 
-	out = append(out, buf...)
-	buf = nil
-
-	return out
+	return append(out, buf...)
 }
 
 func copySettings(from Session, into Session) {
@@ -1123,9 +1164,21 @@ func TxContext(ctx context.Context, sess db.Session, fn func(tx db.Session) erro
 		}
 		defer tx.Close()
 		// Capture the owned transaction before the callback can close its wrapper.
-		defer tx.Transaction().Rollback()
+		sqlTx := tx.Transaction()
+		returned := false
+		defer func() {
+			if returned {
+				_ = sqlTx.Rollback()
+				return
+			}
+			// fn panicked (or called runtime.Goexit). Bound the rollback
+			// and let the panic continue unchanged; nothing recovers it.
+			rollbackWithin(sqlTx, panicRollbackTimeout)
+		}()
 
-		if err := fn(tx); err != nil {
+		err = fn(tx)
+		returned = true
+		if err != nil {
 			// database/sql may have already rolled back a cancelled transaction.
 			if rollbackErr := tx.Rollback(); rollbackErr != nil &&
 				(rollbackErr != sql.ErrTxDone || ctx.Err() == nil) {
@@ -1167,6 +1220,31 @@ func TxContext(ctx context.Context, sess db.Session, fn func(tx db.Session) erro
 	}
 
 	return fmt.Errorf("db: giving up trying to commit transaction: %w", txErr)
+}
+
+// rollbackWithin rolls tx back and waits at most limit for the rollback.
+//
+// database/sql can block the rollback forever: when a driver.Valuer panics
+// while (*sql.DB).queryDC converts the arguments of a query on tx, the read
+// lock taken by (*sql.Tx).grabConn is never released, and (*sql.Tx).Rollback
+// waits for it. If the limit passes, the rollback goroutine stays blocked and
+// the transaction's connection is not returned to the pool. A panic in the
+// driver's Rollback is discarded so that it cannot crash the program from the
+// rollback goroutine; the caller's own panic continues.
+func rollbackWithin(tx *sql.Tx, limit time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() { _ = recover() }()
+		_ = tx.Rollback()
+	}()
+
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+	}
 }
 
 var _ = db.Session(&sessionWithContext{})

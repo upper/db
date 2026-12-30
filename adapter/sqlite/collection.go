@@ -45,7 +45,7 @@ func (*collectionAdapter) Insert(col sqladapter.Collection, item interface{}) (i
 
 	q := col.SQL().InsertInto(col.Name()).
 		Columns(columnNames...).
-		Values(columnValues...)
+		Values(sqlbuilder.ColumnValues(columnValues))
 
 	var res sql.Result
 	if res, err = q.Exec(); err != nil {

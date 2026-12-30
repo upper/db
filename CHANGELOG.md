@@ -3,6 +3,110 @@
 This file lists notable changes to upper/db, starting with v4.19.0. For older
 releases, see the [GitHub releases](https://github.com/upper/db/releases).
 
+## v4.20.0 - 2026-12-30
+
+This release fixes ten reported defects and adds one MySQL option. It is a
+minor release because it adds public API to the MySQL adapter. No existing
+API changes.
+
+One fix can stop a program at startup: the CockroachDB and PostgreSQL
+adapters now return an error for a connection URL with an unknown scheme.
+See "Changed".
+
+### Added
+
+- MySQL: the `mysql.RawBytes(true)` session option, passed to the new
+  `mysql.OpenWith`, `mysql.NewWith` and `mysql.NewTxWith`, reads and writes
+  `[]byte` values as raw bytes, so `[]byte` fields work with `BINARY(n)`,
+  `VARBINARY` and `BLOB` columns. Without it, `[]byte` values are still
+  encoded as quoted base64 JSON strings, so existing applications need no
+  change. Existing rows are not converted. After you opt in, a row written
+  the old way reads back as the stored bytes: the base64 text with its JSON
+  quotes, zero-padded to the column width in a `BINARY(n)` column, and
+  `null` for a nil slice. Read the MySQL adapter README before you opt in
+  with existing data.
+
+### Changed
+
+- CockroachDB and PostgreSQL: `ParseURL` returns an error for a URL whose
+  scheme the adapter does not know. The CockroachDB adapter accepts
+  `postgres://`, `postgresql://` and `cockroachdb://`; the PostgreSQL adapter
+  accepts `postgres://` and `postgresql://`. Before, the CockroachDB adapter
+  parsed other URLs into wrong settings without an error. Check the scheme of your
+  connection URLs before you upgrade.
+
+### Fixed
+
+- A transaction session that is used after `Tx` has committed or rolled back
+  returns `db.ErrNotConnected`. It no longer panics with a nil pointer
+  dereference.
+- `Compile` on a selector that cannot be built returns the build error, for
+  example `unexpected argument type`. It no longer panics with a nil pointer
+  dereference. `String` panics with that error message, as the other
+  builders do.
+- An `Update` built without `Set` returns the error
+  `cannot compile UPDATE without a SET clause` from `Compile`, `Exec` and
+  `Prepare`. It no longer panics.
+- `Collection.Insert` and `InsertReturning` work for a record whose only
+  written column is a struct field that implements `driver.Valuer`. The
+  field is passed to the driver as one value, and `Value` is called.
+- A `?` inside a quoted string is no longer treated as a placeholder:
+  `name LIKE '%?%' AND id = ?` binds one argument, to `id`. This applies to
+  `$1` numbering on PostgreSQL and CockroachDB, to argument expansion on all
+  adapters, and to the query shown by `String` and in logs. A statement is
+  handled as before if it contains a backslash, a backtick, `#`, `[`, `]`,
+  a `$` not followed by a digit, a comment marker (`--`, `/*`, `//`), a
+  carriage return, a non-ASCII byte or an unclosed quote. A `?` inside a
+  comment still counts as a placeholder.
+- SQL Server: `Collection.Exists` finds a table in the default schema. The
+  adapter now looks up the table by database and default schema.
+- ql: a Windows path such as `C:\Users\me\data.db`, or a UNC path, gives a
+  connection URL that parses. It no longer fails with
+  `invalid URL escape "%5C"`. This was tested on Linux with Windows-style
+  paths, not on Windows.
+- `Tx` and `TxContext` no longer hang when the `Value` method of a
+  `driver.Valuer` argument panics during a query inside the transaction.
+  When the callback panics, the rollback now waits at most three seconds,
+  and then the original panic continues. Go's `database/sql` blocks that
+  rollback forever. Success and error paths are unchanged.
+
+### Known limitations
+
+- After such a panic the rollback never reaches the driver, and the
+  transaction's connection is not returned to the pool. Closing the
+  `*sql.DB` does not close that connection. The transaction and its locks
+  can stay open on the server until the underlying connection ends or the
+  server terminates the transaction.
+- Transactions the caller manages directly, with its own `*sql.Tx` or an
+  adapter's `NewTx` function, are not covered: their `Rollback` still
+  blocks.
+- Outside a transaction the panic propagates, but each such panic loses one
+  pooled connection.
+- A `Value` method must not panic: return an error instead, or recover
+  inside `Value`.
+- Struct mapping does not report column name clashes. When an outer field
+  and a field inside an exported named struct field without a `db` tag use
+  the same column, as in
+  `Book{ID: 1, Author: Author{ID: 99}}` with both `ID` fields tagged
+  `db:"id"`, the nested field wins: 99 is written to `id`, and reading the
+  row fills `Author.ID` while `Book.ID` stays zero. No error is returned.
+- Writing a record panics when the write reaches a mapped field behind a
+  nil pointer. A nil pointer field excluded with `db:"-"` does not panic.
+
+### Documentation
+
+- MySQL: documented the Go types of values read into
+  `map[string]interface{}`. VARCHAR, TEXT, DECIMAL and BLOB columns arrive
+  as `[]byte`, because the driver returns that and upper/db does not convert
+  it. Scan into a struct, or into a `map[string]string` for text values, to
+  get typed values.
+- Documented struct mapping in the package documentation. An exported
+  named field without a `db` tag whose type is a struct or a pointer to a
+  struct is flattened: its tagged fields are columns of the outer table on
+  inserts, updates and reads. This is existing
+  behaviour, now covered by tests. Tag the field with `db:"-"` to exclude
+  it and its fields.
+
 ## v4.19.8 - 2026-12-13
 
 ### Documentation

@@ -73,7 +73,8 @@ type Session interface {
 	SQL() SQL
 
 	// Tx runs fn in a transaction using the session's default context.
-	// See TxContext for completion, retry and adapter behavior.
+	// See TxContext for completion, retry and adapter behavior, and for a
+	// known limitation with a driver.Valuer that panics.
 	Tx(fn func(sess Session) error) error
 
 	// TxContext runs fn in a transaction using ctx and opts. It attempts to
@@ -85,6 +86,21 @@ type Session interface {
 	// initial attempt. SQL sessions return ErrAlreadyWithinTransaction when
 	// called from an active transaction. The MongoDB adapter returns
 	// ErrNotSupportedByAdapter.
+	//
+	// If fn panics, TxContext waits a few seconds at most for the rollback and
+	// then lets the panic continue with its original value. This bounds a known
+	// limitation of Go's database/sql: after the Value method of a
+	// driver.Valuer argument panics in a query (not an exec statement) on the
+	// transaction, database/sql keeps a lock that the rollback waits for
+	// forever. In that case the rollback never reaches the driver and the
+	// transaction's connection is not returned to the pool; closing the *sql.DB
+	// does not close that connection either. The transaction and its locks can
+	// stay open on the server until the underlying connection ends or the
+	// server terminates the transaction. Transactions the caller manages
+	// directly, with its own *sql.Tx or an adapter's NewTx function, are not
+	// covered: their Rollback still blocks. Outside a transaction the panic
+	// propagates, but the query's connection is also lost. A Value method must
+	// not panic: return an error instead, or recover inside Value.
 	TxContext(ctx context.Context, fn func(sess Session) error, opts *sql.TxOptions) error
 
 	// Context returns the session's default context.

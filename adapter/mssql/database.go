@@ -198,7 +198,8 @@ func (*database) TableExists(sess sqladapter.Session, name string) error {
 	q := sess.SQL().
 		Select(`table_name`).
 		From(`information_schema.tables`).
-		Where(`table_schema`, sess.Name()).
+		Where(`table_catalog`, sess.Name()).
+		And(`table_schema = SCHEMA_NAME()`).
 		And(`table_name`, name)
 
 	iter := q.Iterator()

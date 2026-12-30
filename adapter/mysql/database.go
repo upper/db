@@ -22,6 +22,18 @@
 // Package mysql wraps the github.com/go-sql-driver/mysql MySQL driver. See
 // https://github.com/upper/db/adapter/mysql for documentation, particularities and usage
 // examples.
+//
+// Rows fetched into a map[string]interface{} keep the values that the driver
+// returns, and the driver can return a different type for the same column on
+// the text protocol (a query without arguments) and on the binary protocol (a
+// prepared statement). For example, signed INT, BIGINT and TINYINT(1) columns
+// arrive as int64 and DOUBLE as float64; with parseTime=true, DATE, DATETIME
+// and TIMESTAMP arrive as time.Time. CHAR, VARCHAR, TEXT, DECIMAL and binary
+// columns arrive as []byte. Exceptions include TIME, which arrives as []byte
+// even with parseTime=true, and a BIGINT UNSIGNED value above the int64 range,
+// which arrives as uint64 on the text protocol and as []byte on the binary
+// protocol. To get stable types, fetch into a struct, or into a map whose
+// value type is the wanted type, such as map[string]string.
 package mysql
 
 import (
@@ -38,6 +50,10 @@ import (
 
 // database is the actual implementation of Database
 type database struct {
+	// rawBytes passes []byte values to the driver unchanged instead of
+	// encoding them as JSON. It is set when the session is created and never
+	// changed. See RawBytes.
+	rawBytes bool
 }
 
 func (*database) Template() *exql.Template {
@@ -72,6 +88,13 @@ func (*database) Collections(sess sqladapter.Session) (collections []string, err
 }
 
 func (d *database) ConvertValue(in interface{}) interface{} {
+	if d.rawBytes {
+		switch in.(type) {
+		case []byte, *[]byte:
+			return in
+		}
+	}
+
 	switch v := in.(type) {
 	case *map[string]interface{}:
 		return (*JSONMap)(v)

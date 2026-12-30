@@ -38,7 +38,9 @@ func (iq *inserterQuery) processValues() ([]*exql.Values, []interface{}, error) 
 			continue
 		}
 		var fields []string
-		if len(row) == 1 && row[0] != nil {
+		if columnValues, ok := loneColumnValues(row); ok {
+			row = columnValues
+		} else if len(row) == 1 && row[0] != nil {
 			names, mapped, err := Map(row[0], mapOptions)
 			if err == nil {
 				fields, row = names, mapped
@@ -80,6 +82,21 @@ func (iq *inserterQuery) processValues() ([]*exql.Values, []interface{}, error) 
 	}
 
 	return values, arguments, nil
+}
+
+// ColumnValues holds the values of one insert row that the caller already
+// mapped to the declared columns, in column order. Values(ColumnValues(v))
+// inserts v as is: a lone value is not mapped again as a record. Collection
+// inserts use it, so a one-column record whose value is a struct, such as a
+// driver.Valuer, reaches the driver as one value.
+type ColumnValues []interface{}
+
+func loneColumnValues(row []interface{}) ([]interface{}, bool) {
+	if len(row) != 1 {
+		return nil, false
+	}
+	columnValues, ok := row[0].(ColumnValues)
+	return columnValues, ok
 }
 
 func alignMappedInsertValues(columns, fields []string, values []interface{}) ([]interface{}, error) {

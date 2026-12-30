@@ -1962,6 +1962,42 @@ func (s *SQLTestSuite) TestSelectFromSubquery() {
 	}
 }
 
+func (s *SQLTestSuite) TestPlaceholderInsideQuotedLiteral() {
+	sess := s.Session()
+
+	artist := sess.Collection("artist")
+	s.Require().NoError(artist.Truncate())
+
+	for _, name := range []string{"?", "a?b", "plain"} {
+		_, err := artist.Insert(map[string]string{"name": name})
+		s.Require().NoError(err)
+	}
+
+	// The '?' inside the quoted literal is not a placeholder: the only
+	// argument belongs to the IN clause. ql writes string literals with
+	// double quotes.
+	literal := `'?'`
+	if s.Adapter() == "ql" {
+		literal = `"?"`
+	}
+	count, err := artist.Find(db.Raw("name = "+literal+" OR name IN ?", []string{"a?b"})).Count()
+	s.Require().NoError(err)
+	s.Equal(uint64(2), count)
+
+	if s.Adapter() == "sqlite" {
+		// SQLite reads [...] as a quoted identifier; such text keeps the
+		// placeholder handling it had before quotes were tracked.
+		for _, query := range []string{
+			"SELECT 1 AS [O'Brien] WHERE 2 IN ? AND 'x' = 'x'",
+			"SELECT 1 AS [a-- b] WHERE 2 IN ? AND 'x' = 'x'",
+		} {
+			var row map[string]interface{}
+			err := sess.SQL().Iterator(query, []int{2, 3}).One(&row)
+			s.Require().NoError(err, query)
+		}
+	}
+}
+
 var (
 	_ = db.Marshaler(&customType{})
 	_ = db.Unmarshaler(&customType{})

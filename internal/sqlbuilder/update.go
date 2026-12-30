@@ -3,11 +3,15 @@ package sqlbuilder
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"github.com/upper/db/v4"
 	"github.com/upper/db/v4/internal/immutable"
 	"github.com/upper/db/v4/internal/sqladapter/exql"
 )
+
+// errUpdateWithoutSet reports an UPDATE that never received a Set call.
+var errUpdateWithoutSet = errors.New("cannot compile UPDATE without a SET clause")
 
 type updaterQuery struct {
 	table string
@@ -35,7 +39,11 @@ func (uq *updaterQuery) and(b *sqlBuilder, terms ...interface{}) error {
 	return nil
 }
 
-func (uq *updaterQuery) statement() *exql.Statement {
+func (uq *updaterQuery) statement() (*exql.Statement, error) {
+	if uq.columnValues == nil {
+		return nil, errUpdateWithoutSet
+	}
+
 	stmt := &exql.Statement{
 		Type:         exql.Update,
 		Table:        exql.TableWithName(uq.table),
@@ -52,7 +60,7 @@ func (uq *updaterQuery) statement() *exql.Statement {
 
 	stmt.SetAmendment(uq.amendFn)
 
-	return stmt
+	return stmt, nil
 }
 
 func (uq *updaterQuery) arguments() []interface{} {
@@ -177,7 +185,11 @@ func (upd *updater) PrepareContext(ctx context.Context) (*sql.Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	return upd.SQL().sess.StatementPrepare(ctx, uq.statement())
+	stmt, err := uq.statement()
+	if err != nil {
+		return nil, err
+	}
+	return upd.SQL().sess.StatementPrepare(ctx, stmt)
 }
 
 func (upd *updater) Exec() (sql.Result, error) {
@@ -189,7 +201,11 @@ func (upd *updater) ExecContext(ctx context.Context) (sql.Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	return upd.SQL().sess.StatementExec(ctx, uq.statement(), uq.arguments()...)
+	stmt, err := uq.statement()
+	if err != nil {
+		return nil, err
+	}
+	return upd.SQL().sess.StatementExec(ctx, stmt, uq.arguments()...)
 }
 
 func (upd *updater) Limit(limit int) db.Updater {
@@ -200,11 +216,11 @@ func (upd *updater) Limit(limit int) db.Updater {
 }
 
 func (upd *updater) statement() (*exql.Statement, error) {
-	iq, err := upd.build()
+	uq, err := upd.build()
 	if err != nil {
 		return nil, err
 	}
-	return iq.statement(), nil
+	return uq.statement()
 }
 
 func (upd *updater) build() (*updaterQuery, error) {

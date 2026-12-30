@@ -85,7 +85,7 @@ func (adt *collectionAdapter) Insert(col sqladapter.Collection, item interface{}
 
 	q := col.SQL().InsertInto(col.Name()).
 		Columns(columnNames...).
-		Values(columnValues...)
+		Values(sqlbuilder.ColumnValues(columnValues))
 
 	if len(pKey) < 1 {
 		_, err = q.Exec()
