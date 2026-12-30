@@ -30,6 +30,10 @@ import (
 
 const defaultConnectionScheme = `file`
 
+// absPath makes the database path absolute. Tests replace it to see what
+// String returns for a path that filepath.Abs returns on Windows.
+var absPath = filepath.Abs
+
 // ConnectionURL implements a QL connection struct.
 type ConnectionURL struct {
 	Scheme   string
@@ -46,7 +50,16 @@ func (c ConnectionURL) String() (s string) {
 
 	// Does the database have an existing name?
 	if !strings.HasPrefix(c.Database, "/") {
-		c.Database, _ = filepath.Abs(c.Database)
+		c.Database, _ = absPath(c.Database)
+	}
+
+	// On Windows the absolute path starts with a volume name and uses
+	// backslashes, such as C:\Users\me\data.db. Escaped, the backslashes end
+	// up in the host part of the URL, which no parser accepts. Use slashes:
+	// file://C:/Users/me/data.db gives the driver C: as host and the rest as
+	// path. A POSIX absolute path starts with a slash and is left as it is.
+	if !strings.HasPrefix(c.Database, "/") {
+		c.Database = strings.ReplaceAll(c.Database, `\`, "/")
 	}
 
 	// Do we have any options?

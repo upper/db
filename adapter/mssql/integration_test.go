@@ -90,3 +90,32 @@ func (s *adapterTests) TestRawConnectorAccess() {
 	})
 	s.Require().NoError(err)
 }
+
+func (s *adapterTests) TestCollectionExistsInDefaultSchema() {
+	sess := s.Session()
+
+	_, err := sess.SQL().Exec(`DROP TABLE IF EXISTS [table_exists_test]`)
+	s.Require().NoError(err)
+	_, err = sess.SQL().Exec(`CREATE TABLE [table_exists_test] (id INT PRIMARY KEY)`)
+	s.Require().NoError(err)
+	defer func() {
+		_, err := sess.SQL().Exec(`DROP TABLE IF EXISTS [table_exists_test]`)
+		s.Require().NoError(err)
+	}()
+
+	// The table is created in the default schema (dbo), not in a schema
+	// named like the database.
+	row, err := sess.SQL().QueryRow(`SELECT SCHEMA_NAME()`)
+	s.Require().NoError(err)
+	var schema string
+	s.Require().NoError(row.Scan(&schema))
+	s.Require().NotEqual(sess.Name(), schema)
+
+	ok, err := sess.Collection("table_exists_test").Exists()
+	s.Require().NoError(err)
+	s.True(ok)
+
+	ok, err = sess.Collection("table_exists_test_missing").Exists()
+	s.ErrorIs(err, db.ErrCollectionDoesNotExist)
+	s.False(ok)
+}

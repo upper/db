@@ -68,4 +68,52 @@
 //			log.Printf("%q (ID: %d)\n", book.Title, book.ID)
 //		}
 //	}
+//
+// # Struct mapping
+//
+// A struct field maps to the column named by its db tag, for example
+// `db:"title"`. A field without a db tag whose type is not a struct or a
+// pointer to a struct is ignored.
+//
+// An exported named field without a db tag whose type is a struct or a
+// pointer to a struct is flattened: the field is not a column itself, but
+// the tagged fields of its struct map to columns of the outer table. Inserts,
+// updates and reads treat it the same way, so such a record round-trips. An
+// unexported named struct field is skipped on reads and writes.
+//
+//	type Profile struct {
+//		Name string `db:"name"`
+//	}
+//
+//	type Artist struct {
+//		ID      uint64 `db:"id,omitempty"`
+//		Profile Profile // no tag: "name" is a column of the artist table
+//	}
+//
+// Tag the field with `db:"-"` to exclude it and its fields on writes and
+// reads:
+//
+//	type Artist struct {
+//		ID      uint64  `db:"id,omitempty"`
+//		Name    string  `db:"name"`
+//		Profile Profile `db:"-"` // not mapped
+//	}
+//
+// Writing a record panics when the write reaches a mapped field behind a nil
+// pointer. A nil pointer field excluded with `db:"-"` does not panic.
+//
+// Column names must be unique after flattening. A clash is not reported: in
+//
+//	type Author struct {
+//		ID uint64 `db:"id"`
+//	}
+//
+//	type Book struct {
+//		ID     uint64 `db:"id"`
+//		Author Author // no tag: Author.ID also maps to "id"
+//	}
+//
+// Book{ID: 1, Author: Author{ID: 99}} writes 99 to the id column, and reading
+// a row fills Author.ID while Book.ID stays zero. Tag Author with `db:"-"` or
+// give the nested field a different column name.
 package db

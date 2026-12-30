@@ -1,3 +1,21 @@
+# Download the image before creating the container, so a transient registry
+# failure is retried and its error is visible. These tasks only receive the
+# image name, so they keep their log; the create task below carries secrets.
+- name: Check whether the container image is present locally
+  command:
+    argv: ['docker', 'image', 'inspect', "{{ container_image }}"]
+  register: local_container_image
+  changed_when: false
+  failed_when: false
+- name: Download the container image
+  command:
+    argv: ['docker', 'pull', "{{ container_image }}"]
+  register: pulled_container_image
+  until: pulled_container_image.rc == 0
+  retries: 4
+  delay: 10
+  changed_when: pulled_container_image.rc == 0
+  when: local_container_image.rc != 0
 # docker_container is a reconciler: even after an absent-name check it may adopt
 # or replace an intervening object. Docker CREATE has exclusive name semantics.
 - name: Create a new container exclusively

@@ -17,27 +17,31 @@ func expandQuery(in []byte, inArgs []interface{}) ([]byte, []interface{}) {
 	out := make([]byte, 0, len(in))
 	outArgs := make([]interface{}, 0, len(inArgs))
 
-	i := 0
-	for i < len(in) && len(inArgs) > 0 {
-		if in[i] == '?' {
-			out = append(out, in[:i]...)
+	var scan exql.PlaceholderScanner
+	for len(inArgs) > 0 {
+		i, quoted := scan.Next(in)
+		if i < 0 {
+			break
+		}
+		if quoted {
+			out = append(out, in[:i+1]...)
 			in = in[i+1:]
-			i = 0
-
-			replace, replaceArgs := expandArgument(inArgs[0])
-			inArgs = inArgs[1:]
-
-			if len(replace) > 0 {
-				replace, replaceArgs = expandQuery(replace, replaceArgs)
-				out = append(out, replace...)
-			} else {
-				out = append(out, '?')
-			}
-
-			outArgs = append(outArgs, replaceArgs...)
 			continue
 		}
-		i = i + 1
+		out = append(out, in[:i]...)
+		in = in[i+1:]
+
+		replace, replaceArgs := expandArgument(inArgs[0])
+		inArgs = inArgs[1:]
+
+		if len(replace) > 0 {
+			replace, replaceArgs = expandQuery(replace, replaceArgs)
+			out = append(out, replace...)
+		} else {
+			out = append(out, '?')
+		}
+
+		outArgs = append(outArgs, replaceArgs...)
 	}
 
 	if len(out) < 1 {

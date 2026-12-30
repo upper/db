@@ -23,6 +23,7 @@ package cockroachdb
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -97,12 +98,23 @@ type ConnectionURL struct {
 
 var escaper = strings.NewReplacer(` `, `\ `, `'`, `\'`, `\`, `\\`)
 
-// ParseURL parses the given DSN into a ConnectionURL struct.
+// urlScheme matches the scheme of a URL DSN. A key/value DSN never matches
+// because its keys cannot contain ':'.
+var urlScheme = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.-]*)://`)
+
+// ParseURL parses the given DSN into a ConnectionURL struct. The DSN is
+// either a key/value string or a URL with the postgres://, postgresql:// or
+// cockroachdb:// scheme. A URL with any other scheme returns an error.
 func ParseURL(s string) (u ConnectionURL, err error) {
 	o := make(values)
 
-	if strings.HasPrefix(s, "postgres://") {
-		s, err = pq.ParseURL(s)
+	if m := urlScheme.FindStringSubmatch(s); m != nil {
+		switch strings.ToLower(m[1]) {
+		case "postgres", "postgresql", "cockroachdb":
+		default:
+			return u, fmt.Errorf("unsupported connection URL scheme %q", m[1])
+		}
+		s, err = pq.ParseURL("postgres://" + s[len(m[0]):])
 		if err != nil {
 			return u, err
 		}

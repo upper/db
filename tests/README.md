@@ -19,7 +19,9 @@ TARGET=mysql make test-integration TEST_FLAGS='-v'
 Integration requires a POSIX control host, Docker and Python with venv support. `make test-setup`
 installs the pinned Ansible requirements. Each database uses a random run-specific
 container name, credentials and temporary inventory. Docker assigns the host port.
-Creation is exclusive: a competing same-name object causes a conflict. The runner
+A missing image is downloaded before creation, with retries; a failed download
+shows the registry error. Creation is exclusive: a competing same-name object
+causes a conflict. The runner
 retains the returned immutable ID before starting it, then reads its endpoint before
 health checks. Containers have a 2 GiB
 memory limit. Normal completion and test failures verify ownership and remove that run's

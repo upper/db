@@ -408,6 +408,21 @@ func prepareQueryForDisplay(in string) string {
 	offset := 0
 	whitespace := true
 	placeholders := 1
+	buf := []byte(in)
+	var scan exql.PlaceholderScanner
+	nextPlaceholder := func(from int) int {
+		for {
+			n, quoted := scan.Next(buf[from:])
+			if n < 0 {
+				return -1
+			}
+			if !quoted {
+				return from + n
+			}
+			from += n + 1
+		}
+	}
+	next := nextPlaceholder(0)
 
 	for i := 0; i < len(in); i++ {
 		if in[i] == ' ' || in[i] == '\r' || in[i] == '\n' || in[i] == '\t' {
@@ -427,9 +442,10 @@ func prepareQueryForDisplay(in string) string {
 			}
 			offset = i
 		}
-		if in[i] == '?' {
+		if i == next {
 			out = append(out, in[offset:i]...)
 			offset = i + 1
+			next = nextPlaceholder(i + 1)
 
 			out = append(out, '$')
 			out = append(out, strconv.Itoa(placeholders)...)

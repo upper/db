@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -101,14 +102,21 @@ type ConnectionURL struct {
 
 var escaper = strings.NewReplacer(` `, `\ `, `'`, `\'`, `\`, `\\`)
 
+// urlScheme matches the scheme of a URL DSN. A key/value DSN never matches
+// because its keys cannot contain ':'.
+var urlScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+
 // ParseURL parses the given DSN into a ConnectionURL struct.
 // A typical PostgreSQL connection URL looks like:
 //
 //	postgres://bob:secret@1.2.3.4:5432/mydb?sslmode=verify-full
+//
+// A URL with a scheme other than postgres:// or postgresql:// returns an
+// error.
 func ParseURL(s string) (u *ConnectionURL, err error) {
 	o := make(values)
 
-	if strings.HasPrefix(s, "postgres://") || strings.HasPrefix(s, "postgresql://") {
+	if urlScheme.MatchString(s) {
 		s, err = parseURL(s)
 		if err != nil {
 			return u, err
